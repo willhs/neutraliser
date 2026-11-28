@@ -160,7 +160,8 @@ module Neutraliser
       return PROCEED if CodecChoice.decide(track, container, lossy71: @lossy71)[:encodable]
 
       message = "#{track[:codec]} with #{track[:channels]} channels can't be re-encoded in #{container} as it is: " \
-                "ffmpeg's AC-3 and E-AC-3 stop at 5.1 and #{container} takes no FLAC#{lossy71_hint(track, container)}"
+                "ffmpeg's AC-3 and E-AC-3 stop at 5.1 and neutraliser writes no FLAC into #{container}" \
+                "#{lossy71_hint(track, container)}"
       left_alone(:too_many_channels, message, "  Too many channels (#{message}), skipping")
     end
 
@@ -198,13 +199,22 @@ module Neutraliser
     end
 
     # A lossy over-5.1 track about to become (or skipped for becoming) FLAC: what that costs, and the
-    # opt-in lossy route. None for a lossless source, where FLAC is no bigger.
+    # opt-in lossy route. None for a lossless source, where FLAC is no bigger. A --lossy71 that still
+    # ends in FLAC was refused, so say why first.
     def flac_71_note(working, choice)
       track = working.primary_track
       return [] unless choice[:encoder] == 'flac' && track[:channels].to_i > 6 &&
                        CodecChoice.lossy_source?(choice[:source_codec], track)
 
-      ["  Note: #{CodecChoice::FLAC_71_COST}; --lossy71 aac keeps it lossy"]
+      [*refused_lossy71_note(track), "  Note: #{CodecChoice::FLAC_71_COST}; --lossy71 aac keeps it lossy"]
+    end
+
+    # Only Opus is ever refused where FLAC is allowed (AAC takes any layout).
+    def refused_lossy71_note(track)
+      return [] unless @lossy71 == 'opus'
+
+      ['  Note: --lossy71 opus not used, so FLAC instead: Opus takes only the standard 6.1 and 7.1 layouts, ' \
+       "not #{track[:channel_layout]}"]
     end
 
     # The first verdict that stops the file, else proceed. The lines of the checks

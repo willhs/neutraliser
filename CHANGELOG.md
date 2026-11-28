@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `--lossy71 opus` into MP4 / M4V works on FFmpeg 4.2, which refuses Opus in MP4 without `-strict -2`.
+- A 7.1 track `--lossy71 opus` cannot take (7.1(wide)) now says why before it becomes FLAC.
+- The `too_many_channels` message says neutraliser writes no FLAC into the container, not that the container takes none.
+- README known limit: AAC 7.1(wide) / 6.1 is written with a Program Config Element that many hardware players ignore.
+
 ## [0.1.0] — 2026-11-21
 
 First public release. Run from source (`git clone` + `bundle install`) or with the

@@ -90,7 +90,14 @@ module Neutraliser
       args = ["-c:a:#{index}", @codec_decision[:encoder]]
       args += ["-b:a:#{index}", "#{@codec_decision[:bitrate] / 1000}k"] if @codec_decision[:bitrate]
       args += ["-dialnorm:a:#{index}", @codec_decision[:dialnorm].to_s] if @codec_decision[:dialnorm]
-      args
+      args + experimental_args
+    end
+
+    # FFmpeg 4.2 calls Opus in MP4 experimental and refuses to write it without this. Newer
+    # ones don't need it.
+    def experimental_args
+      opus = @codec_decision[:encoder] == 'libopus' && FFmpegWrapper::MP4_FAMILY.include?(container)
+      opus ? ['-strict', '-2'] : []
     end
 
     # Every output audio stream but the kept original (which has its own extras below).

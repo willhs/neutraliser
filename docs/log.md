@@ -1,3 +1,7 @@
+## [2026-11-29] update | Lossy 7.1 follow-ups from research 0008
+
+README known limit for AAC 7.1(wide) / 6.1 using a PCE (chosen over a channelmap, which would change what channels mean, or refusing AAC, which would remove the only lossy route for those layouts). `--lossy71 opus` falling back to FLAC now says why; `too_many_channels` wording fixed for FLAC in MP4. New real-ffmpeg spec `spec/lossy_71_real_spec.rb`. Found while writing it: FFmpeg 4.2 refuses Opus in MP4 without `-strict -2`, now passed. Real E-AC-3 7.1 file and real player checks are still open.
+
 ## [2026-11-21] research | Sceptical review of the opt-in --lossy71 route
 
 Ran 138eda0 through `process` on synthetic 7.1 / 6.1 files (MKV, MP4, M4V, MOV, AVI; AAC, Opus; faked E-AC-3, AC-3, DTS, TrueHD sources). No serious bug; default unchanged and the consent gate holds. Fixed one S wording bug (a 6.1 track was called 7.1 in the too_many_channels message). Findings for later: AAC 7.1(wide) and 6.1 use a PCE (channel_config 0) that many players ignore; `--lossy71 opus` on 7.1(wide) in MKV silently becomes FLAC; no real_ffmpeg spec for the flag; real E-AC-3 7.1 and real players untested. Filed under goal 669c751d. See `docs/research/0008-lossy-71-route-sceptical-review/research.md`.

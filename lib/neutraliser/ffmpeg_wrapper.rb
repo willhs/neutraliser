@@ -560,9 +560,12 @@ module Neutraliser
     # metadata copy stays on.
     def self.restamp(path, stamp, container = File.extname(path).downcase, output_index = 0, mdta: true)
       temp = File.join(File.dirname(path), ".restamp-#{File.basename(path)}")
+      # FFmpeg 4.2 won't copy an Opus stream into MP4 without -strict -2 (see RemuxPlan).
+      experimental = MP4_FAMILY.include?(container) ? ['-strict', '-2'] : []
       cmd = [
         'ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', path,
-        '-map', '0', '-c', 'copy', '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta),
+        '-map', '0', '-c', 'copy', *experimental,
+        '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta),
         *RemuxPlan.container_args(container, temp), temp
       ]
       _, stderr, status = execute_with_timeout(cmd, NORMALIZATION_TIMEOUT, 'Restamp')

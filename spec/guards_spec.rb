@@ -212,6 +212,13 @@ RSpec.describe Neutraliser::Guards do
         expect(converted.log).to contain_exactly(size_note)
       end
 
+      it 'says why --lossy71 opus was not used for a layout Opus cannot take' do
+        wide = source(audio: [ProbeFixture.audio(codec: 'eac3', channels: 8, layout: '7.1(wide)')])
+        verdict = described_class.new(**guards_options(allow_codec_change: true, lossy71: 'opus')).codec_change(video, wide)
+
+        expect(verdict.log).to match([/--lossy71 opus not used.*not 7\.1\(wide\)/, size_note])
+      end
+
       it 'says nothing for a lossless source, or once --lossy71 sends it elsewhere' do
         truehd = source(audio: [ProbeFixture.audio(codec: 'truehd', channels: 8)])
         allowing = described_class.new(**guards_options(allow_codec_change: true))
@@ -237,7 +244,7 @@ RSpec.describe Neutraliser::Guards do
 
         expect(verdict).to have_attributes(status: :skipped, reason: :too_many_channels,
                                            message: "flac with 8 channels can't be re-encoded in .mp4 as it is: ffmpeg's AC-3 and " \
-                                                    'E-AC-3 stop at 5.1 and .mp4 takes no FLAC; --lossy71 aac or opus with ' \
+                                                    'E-AC-3 stop at 5.1 and neutraliser writes no FLAC into .mp4; --lossy71 aac or opus with ' \
                                                     '--allow-codec-change levels it as AAC or Opus 7.1')
         expect(verdict.left).to have_attributes(reason: 'too_many_channels')
         expect(verdict.log.first).to match(/Too many channels/)

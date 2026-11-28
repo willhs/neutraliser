@@ -36,6 +36,15 @@ RSpec.describe Neutraliser::RemuxPlan do
                                    ['-c:a:2', 'copy'])
   end
 
+  context 'with an Opus encode' do
+    let(:codec) { { encoder: 'libopus', bitrate: 680_000 } }
+
+    it 'asks for -strict -2 in the MP4 family, which FFmpeg 4.2 needs, and not in MKV' do
+      expect(values(plan(tracks, output: 'out.mp4'), '-strict')).to eq(['-2'])
+      expect(values(plan(tracks), '-strict')).to be_empty
+    end
+  end
+
   it 'maps every output audio stream back to its source stream' do
     expect(values(plan(tracks), '-map_metadata:s:a:0') + values(plan(tracks), '-map_metadata:s:a:1') +
            values(plan(tracks), '-map_metadata:s:a:2')).to eq(['0:s:a:0', '0:s:a:1', '0:s:a:2'])
