@@ -303,6 +303,45 @@ RSpec.describe Neutraliser::Processor do
     end
   end
 
+  describe 'files left alone in the run summary' do
+    let(:show_dir) { File.join(temp_dir, 'The Office (US)', 'Season 3') }
+    let(:outcomes) do
+      { 'S03E05.mkv' => %i[done normalized], 'S03E06.mkv' => %i[skipped codec_change],
+        'S03E07.mkv' => %i[skipped already_processed], 'S03E08.mkv' => %i[skipped peak_limited] }
+    end
+
+    before do
+      FileUtils.mkdir_p(show_dir)
+      outcomes.each_key { |name| File.write(File.join(show_dir, name), 'x') }
+    end
+
+    it 'counts them by reason, leaves out files already done, and names the ones only a flag will change' do
+      processor = described_class.new
+      allow(processor).to receive(:process_one) do |path|
+        status, reason = outcomes.fetch(File.basename(path))
+        Neutraliser::FileResult.new(file: path, status: status, reason: reason)
+      end
+
+      summary = nil
+      expect { summary = processor.process(show_dir) }.to output(
+        %r{Left alone by reason: codec_change=1, peak_limited=1\n.*Left alone until a flag allows it \(1\):\n.*  codec_change: .*/Season 3/S03E06\.mkv\n}
+      ).to_stdout
+
+      expect(summary[:skipped]).to eq(3)
+      expect(summary[:left_by_reason]).to eq(codec_change: 1, peak_limited: 1)
+      expect(summary[:left_for_a_flag].map { |result| File.basename(result.file) }).to eq(['S03E06.mkv'])
+    end
+
+    it 'says nothing about files left alone when every skip was a file already done' do
+      processor = described_class.new
+      allow(processor).to receive(:process_one) do |path|
+        Neutraliser::FileResult.skipped(path, :already_processed)
+      end
+
+      expect { processor.process(show_dir) }.not_to output(/Left alone/).to_stdout
+    end
+  end
+
   describe 'preflight checks' do
     let(:show_dir) { File.join(temp_dir, 'The Simpsons') }
     let(:episodes) { %w[s01e01.mkv s01e02.mkv].map { |name| File.join(show_dir, name) } }

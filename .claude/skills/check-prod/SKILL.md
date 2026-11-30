@@ -14,7 +14,7 @@ weekly sweep kicked hourly from the Mac by a launchd job.
 Source of truth for that pipeline: the `media-server` project's
 `scripts/neutralise-*.sh` and its `docs/work/notes/neutraliser-audio-normalisation.md`.
 The retired shell fork's history was imported (`neutraliser import-manifest`); see
-`docs/research/prod-parity-audit-2026-10.md`. The NAS host ffmpeg has no DTS decoder: measure
+`docs/research/prod-parity-audit-2026-10.md`. The NAS host ffmpeg has no DTS, E-AC-3 or TrueHD decoder (the image has all three): measure
 with the image's (`docker run --entrypoint ffmpeg`).
 
 ## Setup: where the NAS is

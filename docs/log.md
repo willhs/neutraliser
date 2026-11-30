@@ -1,3 +1,7 @@
+## [2026-11-30] research | Why DTS files were never levelled (The Office S03E06)
+
+Read-only scan of all 9,793 library files on the NAS. The production image decodes DTS, so a missing decoder isn't the cause: the default run skips DTS/TrueHD as a codec change (ADR-0001), the summary hid it in `skipped=`, v0.1.0 writes no left record, and the Office's TV root isn't swept. 83 files have a primary track the default never re-levels (57 DTS-HD MA, 19 DTS, 5 TrueHD, 2 AAC 7.1; Seinfeld 46). Separately, 1,842 files have no record at all (unswept TV). The run summary now counts left-alone files by reason and names those only a flag can change. The 8 Nov Office S03 fix is still unrun and waits on Will. See `docs/research/0009-unlevelled-dts-files/research.md`.
+
 ## [2026-11-29] update | Lossy 7.1 follow-ups from research 0008
 
 README known limit for AAC 7.1(wide) / 6.1 using a PCE (chosen over a channelmap, which would change what channels mean, or refusing AAC, which would remove the only lossy route for those layouts). `--lossy71 opus` falling back to FLAC now says why; `too_many_channels` wording fixed for FLAC in MP4. New real-ffmpeg spec `spec/lossy_71_real_spec.rb`. Found while writing it: FFmpeg 4.2 refuses Opus in MP4 without `-strict -2`, now passed. Real E-AC-3 7.1 file and real player checks are still open.

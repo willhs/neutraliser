@@ -150,6 +150,9 @@ module Neutraliser
       if summary[:failed_by_reason]&.any?
         puts "Failed by reason: #{summary[:failed_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
       end
+      if summary[:left_by_reason]&.any?
+        puts "Left alone by reason: #{summary[:left_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
+      end
       puts "Manifest: #{summary[:manifest_path]}" if summary[:manifest_path]
       exit EXIT_DISK_ABORT if summary[:aborted]
       exit 1 if summary[:failed].to_i.positive?

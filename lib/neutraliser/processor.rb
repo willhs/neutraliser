@@ -11,6 +11,9 @@ module Neutraliser
 
     MANIFEST_FILENAME = '.neutraliser-run-manifest.jsonl'.freeze
     NORMALIZED_SUFFIX = '_normalized'.freeze
+    # Reasons a file is left alone that no later run changes by itself: each waits on a
+    # flag (--allow-codec-change, --allow-object-audio-loss, --lossy71). The summary names these files.
+    LEFT_FOR_A_FLAG = %i[codec_change object_audio too_many_channels].freeze
     FAST_REQUIRES_DYNAMIC_MESSAGE = '--fast is single-pass loudnorm and always compresses dynamics; ' \
                                     'add --allow-dynamic (or use the night profile) to accept that'.freeze
     LIMIT_NEEDS_CONSTANT_GAIN_MESSAGE = '--limit-db adds a peak limiter to constant gain; ' \
@@ -254,6 +257,7 @@ module Neutraliser
         "linear=#{summary[:linear]}, dynamic=#{summary[:dynamic]}, limited=#{summary[:limited]}#{compressed_count(summary)}"
       )
       log_failure_groups(summary)
+      log_left_groups(summary)
 
       summary
     end
@@ -361,6 +365,7 @@ module Neutraliser
     def summarize_results(found:, queued:, resumed:, manifest_path:, results:, aborted: false)
       failures = results.select(&:failed?)
       not_writable = failures.select { |result| result.reason == :not_writable }
+      left_alone = results.select { |result| result.skipped? && result.reason != :already_processed }
 
       {
         found: found,
@@ -375,6 +380,8 @@ module Neutraliser
         compressed: count_mode(results, Mode::COMPRESSED),
         aborted: aborted,
         failed_by_reason: failures.map(&:reason).tally,
+        left_by_reason: left_alone.map(&:reason).tally,
+        left_for_a_flag: left_alone.select { |result| LEFT_FOR_A_FLAG.include?(result.reason) },
         not_writable_dirs: not_writable.map { |result| File.dirname(result.file) }.uniq.sort,
         manifest_path: manifest_path,
         results: results
@@ -395,6 +402,20 @@ module Neutraliser
 
       log "Not writable — fix permissions on #{summary[:not_writable_dirs].length} folder(s):"
       summary[:not_writable_dirs].each { |dir| log "  #{dir}" }
+    end
+
+    # A sweep's bare skipped= count puts a DTS file it would not touch next to the
+    # thousands it already did, so a file that stays quiet for good (The Office S03E06,
+    # research 0009) never shows. Files left alone are counted by reason, and the ones
+    # only a flag can change are named, since no later run will touch them by itself.
+    def log_left_groups(summary)
+      return if summary[:left_by_reason].empty?
+
+      log "Left alone by reason: #{summary[:left_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
+      return if summary[:left_for_a_flag].empty?
+
+      log "Left alone until a flag allows it (#{summary[:left_for_a_flag].length}):"
+      summary[:left_for_a_flag].each { |result| log "  #{result.reason}: #{result.file}" }
     end
 
     # Everything per-file happens under this rescue, so one bad file (a name
