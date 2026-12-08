@@ -161,8 +161,9 @@ README runs unreleased code on their only copy.
 
 **Cost.** S.
 
-**Smallest first step.** Point the README example at the release tag (first confirm the
-`0.1.0` image tag exists; I could not, the token here lacks package scope). Then bump
+**Smallest first step.** Point the README example at the release tag (`ghcr.io/willhs/neutraliser:0.1.0`
+exists: **[verified]** the registry's public tag list shows `latest` and `0.1.0` beside the
+`sha-` tags). Then bump
 `VERSION` to the next `.dev` on main and stamp the build revision.
 
 ### 6. One post, aimed where Plex's own feature does not reach

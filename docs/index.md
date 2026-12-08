@@ -60,6 +60,7 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`research/0007-71-eac3-sceptical-review/research.md`](research/0007-71-eac3-sceptical-review/research.md) — Sceptical review of the 7.1 / E-AC-3 changes before v0.1.0: 7.1 under --allow-dynamic and night was 14 dB over (fixed); README corrected; E-AC-3 7.1 limits, LPCM, 7.1 AAC cap filed as tasks
 - [`research/0008-lossy-71-route-sceptical-review/research.md`](research/0008-lossy-71-route-sceptical-review/research.md) — Sceptical review of the opt-in --lossy71 aac|opus route: no serious bug, AAC 7.1(wide)/6.1 use a PCE, Opus-to-FLAC fallback is silent, real E-AC-3 and players untested
 - [`research/0009-unlevelled-dts-files/research.md`](research/0009-unlevelled-dts-files/research.md) — Why The Office S03E06 and other DTS / TrueHD files were never levelled: not a missing decoder (the image has one) but the codec-change skip, a quiet summary and an unswept TV root; 83 files library-wide, plus 1,842 never swept
+- [`research/0010-strategy-review-after-release/research.md`](research/0010-strategy-review-after-release/research.md) — Strategy review three weeks after v0.1.0: ranked next steps, risks and audience; verdict is evidence before features (real-library sample, output-level check, public-surface tidy)
 
 ## Tasks
 - [`tasks/0001-plex-library-analysis/task.md`](tasks/0001-plex-library-analysis/task.md) — Plex library audio analysis command (complete)
