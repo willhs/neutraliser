@@ -44,6 +44,16 @@ RSpec.describe Neutraliser::FinalLevels do
         .to have_attributes(integrated: -30.0, lra: 4.0, target: -20.0, basis: :computed)
     end
 
+    # --verify-level read the output before publishing it: that places a file of any mode, against its own target.
+    it 'takes a stamped file at the landing --verify-level read, whatever its mode' do
+      landed = Neutraliser::LevelCheck.new(expected: -21.0, target: -20.0, integrated: -21.3, true_peak: -1.6, lra: 9.0)
+      %w[limited compressed dynamic linear].each do |mode|
+        expect(described_class.computed(stamp: stamp(mode: mode, gain: nil), left: nil, landed: landed))
+          .to have_attributes(integrated: -21.3, lra: 9.0, target: -20.0, basis: :measured)
+      end
+      expect(described_class.computed(stamp: nil, left: left, landed: landed)).to have_attributes(basis: :computed)
+    end
+
     it 'has nothing for a file left alone before any measurement, or with no record' do
       expect(described_class.computed(stamp: nil, left: left(measured_i: nil, lra: nil))).to be_nil
       expect(described_class.computed(stamp: nil, left: nil)).to be_nil

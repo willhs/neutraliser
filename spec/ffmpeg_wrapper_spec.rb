@@ -203,6 +203,7 @@ RSpec.describe Neutraliser::FFmpegWrapper do
         :apply_normalization,
         :apply_normalization_single_pass,
         :read_dialnorm,
+        :read_ebur128,
         :probe_audio_profile_mid_file,
         :version,
         :wide_filter_options?,

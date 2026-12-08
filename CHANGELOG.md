@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`process --verify-level`: check where each output landed before publishing it.** The temp output's levelled track is read with ebur128 (not the loudnorm filter the gain is decided with) before it replaces anything; a file more than 2 LU from where the plan said it would land (the target, less any peak-cap shortfall) fails with the new reason `level_mismatch` and the original is untouched. The reading is kept in the `.neutraliser` sidecar (`landed`), so `report` places limited, compressed and dynamic files without `--measure`. Off by default. Put back for one test each, the two 7.1 levelling bugs (six-channel metering, the dynamic-mode offset) are caught; on generated clips it also catches a 7.1 whose side channels carry the loudness landing 13 LU under target under `--allow-dynamic`, still unfixed.
+
 ### Fixed
 
 - `--lossy71 opus` into MP4 / M4V works on FFmpeg 4.2, which refuses Opus in MP4 without `-strict -2`.

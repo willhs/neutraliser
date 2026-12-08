@@ -3,12 +3,14 @@ module Neutraliser
   # range (LU), judged against the target it was aimed at (LUFS).
   # basis says how the numbers were got: :computed from what the stamp or
   # left record says happened (cheap, an estimate), or :measured by reading the
-  # file as it is now.
+  # file as it is now, or as --verify-level read it just before it was published.
   FinalLevels = Data.define(:integrated, :lra, :target, :basis) do
     # Computed from the record alone. nil when the record cannot say: no
     # record, or one without the measurements it needs (a --fast stamp for a
-    # constant-gain file, say).
-    def self.computed(stamp:, left:)
+    # constant-gain file, say). landed: the LevelCheck --verify-level kept for a
+    # stamped file, which places it whatever its mode, so it comes first.
+    def self.computed(stamp:, left:, landed: nil)
+      return from_landed(landed) if stamp && landed
       return from_stamp(stamp) if stamp
 
       from_left(left) if left&.measured?
@@ -35,6 +37,13 @@ module Neutraliser
           basis: :computed)
     end
 
+    # Read from the output before it was published (--verify-level): a measurement of these bytes.
+    def self.from_landed(landed)
+      return nil unless landed.lra && landed.target
+
+      new(integrated: landed.integrated, lra: landed.lra, target: landed.target, basis: :measured)
+    end
+
     # Left alone, so the output is the input.
     def self.from_left(left)
       profile = Profiles.find(left.profile)
@@ -42,7 +51,7 @@ module Neutraliser
 
       new(integrated: left.measured_i, lra: left.measured_lra, target: left.target_i || profile[:lufs], basis: :computed)
     end
-    private_class_method :from_stamp, :from_left
+    private_class_method :from_stamp, :from_landed, :from_left
 
     def deviation = (integrated - target).abs
   end

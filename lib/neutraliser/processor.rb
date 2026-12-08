@@ -31,8 +31,9 @@ module Neutraliser
                    allow_dynamic: false, allow_object_audio_loss: false, keep_original_audio: false,
                    limit_db: nil, min_gain: nil, allow_codec_change: false, disk_guard: nil, redo_recipes: [],
                    redo_side_channels: false, lra_target: nil, centre_boost: nil, ladder: Recipe::CURRENT == Recipe::LADDER, anchor: 'programme',
-                   lossy71: nil)
+                   lossy71: nil, verify_level: false)
       @replace = replace
+      @verify_level = verify_level
       base_profile = profile.is_a?(Hash) ? profile : Profiles.get_profile(profile)
       @anchor = anchor.to_s
       raise ArgumentError, "Unknown anchor '#{anchor}': use #{Ladder::ANCHORS.join(' or ')}" unless Ladder::ANCHORS.include?(@anchor)
@@ -498,7 +499,7 @@ module Neutraliser
 
       case result.reason
       when :normalized
-        @skip_decider.mark_processed(@replace ? file_path : generate_output_path(file_path), @profile)
+        @skip_decider.mark_processed(@replace ? file_path : generate_output_path(file_path), @profile, landed: result.landed)
       when :within_tolerance
         @skip_decider.mark_processed(file_path, @profile, tolerance: @tolerance, left: result.left)
       else
@@ -530,7 +531,7 @@ module Neutraliser
           FileResult.done(original_path, :dry_run)
         else
           codec_decision = normalize_file_with_paths(original_path, working, measurement, aim)
-          FileResult.done(original_path, :normalized, mode: codec_decision[:mode])
+          FileResult.done(original_path, :normalized, mode: codec_decision[:mode], landed: codec_decision[:landed])
         end
       else
         level = measurement.already_at_target? ? 'by the 30-second sample' : "#{measurement.input_i.round(2)} LUFS"
@@ -622,6 +623,7 @@ module Neutraliser
 
       codec_decision = render_normalization(
         original_path, working,
+        aim: aim,
         log_message: "  Compressing (#{plan.rung.name}), then levelling #{plan.after.input_i.round(1)} LUFS " \
                      "to #{aim[:lufs]} LUFS (#{plan.applied.round(1)} dB)"
       ) do |out|
@@ -629,7 +631,7 @@ module Neutraliser
                                                                           limit_db: @limit_db, compression: plan,
                                                                           recipe: @recipe, lossy71: @lossy71)
       end
-      FileResult.done(original_path, :normalized, mode: codec_decision[:mode])
+      FileResult.done(original_path, :normalized, mode: codec_decision[:mode], landed: codec_decision[:landed])
     end
 
     def log_compression_plan(plan, primary)
@@ -673,11 +675,11 @@ module Neutraliser
       end
 
       codec_decision = render_normalization(
-        original_path, working, log_message: "  Fast mode: single-pass normalization to #{@profile[:lufs]} LUFS"
+        original_path, working, aim: @profile, log_message: "  Fast mode: single-pass normalization to #{@profile[:lufs]} LUFS"
       ) { |out| FFmpegWrapper.apply_normalization_single_pass(working, out, @profile, keep_original: @keep_original_audio,
                                                                                       lossy71: @lossy71) }
 
-      FileResult.done(original_path, :normalized, mode: codec_decision[:mode])
+      FileResult.done(original_path, :normalized, mode: codec_decision[:mode], landed: codec_decision[:landed])
     end
 
     # Single-pass loudnorm cannot hear channels 7 and 8 and --fast has no read to correct it with
@@ -703,6 +705,7 @@ module Neutraliser
 
       render_normalization(
         original_path, working,
+        aim: aim,
         log_message: "  Current: #{current_lufs.round(1)} LUFS, Target: #{target_lufs} LUFS (#{adjustment.round(1)} LU adjustment)"
       ) do |out|
         FFmpegWrapper.apply_normalization(working, out, measurement, aim, allow_dynamic: @allow_dynamic,
@@ -717,8 +720,9 @@ module Neutraliser
     # single ensure-based cleanup for a partially written output_path. The
     # output is always a temp file: nothing takes a final name, or disturbs what
     # already has it, until it has passed verification. Verification reads the
-    # output through its own Source (one probe), never the source's facts.
-    def render_normalization(original_path, working, log_message:)
+    # output through its own Source (one probe), never the source's facts, and
+    # under --verify-level reads its level too (LevelCheck, against `aim`).
+    def render_normalization(original_path, working, aim:, log_message:)
       committed = false
       output_path = FileManager.safe_temp_path(temp_anchor(working.path))
 
@@ -734,19 +738,37 @@ module Neutraliser
         raise OutputVerificationError, 'Output file verification failed - processing aborted'
       end
 
-      mismatch = FileManager.output_mismatch(
-        working, output, layout: AudioLayout.for(working, keep_original: @keep_original_audio)
-      )
+      layout = AudioLayout.for(working, keep_original: @keep_original_audio)
+      mismatch = FileManager.output_mismatch(working, output, layout: layout)
       raise OutputVerificationError, "Output does not match the source: #{mismatch}" if mismatch
 
+      landed = check_level(output_path, output, layout, aim, codec_decision) if @verify_level
       commit_output(original_path, output_path)
       committed = true
-      codec_decision
+      codec_decision.merge(landed: landed)
     ensure
       # ensure (not rescue) so this also runs on Interrupt/SignalException,
       # e.g. Ctrl-C mid-run - rescue => only catches StandardError and would
       # silently leak this temp file on a signal.
       FileUtils.rm_f(output_path) if output_path && !committed && File.exist?(output_path)
+    end
+
+    # --verify-level: reads the normalised stream of the written temp with ebur128 and fails the file
+    # (LevelMismatchError, level_mismatch) when it is more than LevelCheck::TOLERANCE_LU from where the plan
+    # said it would land: the aim's target less any shortfall the run reported. Before the rename, so a
+    # failed check leaves the original as it was.
+    def check_level(output_path, output, layout, aim, codec_decision)
+      index = layout.normalised.index
+      track = output.audio_tracks.find { |t| t[:index] == index } || { index: index }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      check = LevelCheck.read(output_path, track, expected: aim[:lufs] - codec_decision[:shortfall_lu].to_f,
+                                                  target: aim[:lufs])
+      seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      raise LevelMismatchError, check.message unless check.ok?
+
+      log "  Level check: landed #{check.integrated.round(1)} LUFS, #{format('%+.1f', check.off_by)} LU from the " \
+          "plan's #{check.expected.round(1)} LUFS (read in #{seconds.round(1)}s)"
+      check
     end
 
     # The temp has to sit on the same filesystem as the file it becomes, for the

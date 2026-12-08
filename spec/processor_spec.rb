@@ -1067,12 +1067,12 @@ RSpec.describe Neutraliser::Processor do
 
       before { stub_probe }
 
-      def render(processor, mismatch)
+      def render(processor, mismatch, decision: { encoder: 'aac' }, aim: Neutraliser::Profiles.find('livingroom'))
         allow(Neutraliser::FileManager).to receive(:verify_file_integrity).and_return(true)
         allow(Neutraliser::FileManager).to receive(:output_mismatch).and_return(mismatch)
-        processor.send(:render_normalization, video_file, working, log_message: 'x') do |out|
+        processor.send(:render_normalization, video_file, working, aim: aim, log_message: 'x') do |out|
           File.write(out, 'y')
-          { encoder: 'aac' }
+          decision
         end
       end
 
@@ -1090,6 +1090,57 @@ RSpec.describe Neutraliser::Processor do
 
         expect(Neutraliser::FileManager).to have_received(:output_mismatch)
           .with(working, an_instance_of(Neutraliser::Source), hash_including(layout: an_object_having_attributes(size: 2)))
+      end
+
+      # --verify-level reads the written temp with ebur128 (stubbed here; spec/verify_level_real_spec.rb runs
+      # it for real) and compares it with the plan's landing: the aim less any reported shortfall.
+      describe 'with --verify-level' do
+        def landing(integrated)
+          allow(Neutraliser::FFmpegWrapper).to receive(:read_ebur128)
+            .and_return(integrated: integrated, threshold: -30.0, range: 6.2, true_peak: -3.1)
+        end
+
+        it 'publishes an output that landed within 2 LU of the target, and returns the reading' do
+          landing(-21.4)
+          decision = render(described_class.new(replace: false, verify_level: true), nil)
+
+          expect(decision[:landed]).to have_attributes(expected: -20.0, target: -20.0, integrated: -21.4, lra: 6.2)
+          expect(Dir.children(temp_dir)).to contain_exactly('movie.mkv', 'movie_normalized.mkv')
+        end
+
+        it 'fails an output more than 2 LU off as level_mismatch, leaving only the original' do
+          landing(-5.7) # the 7.1 dynamic-mode bug's landing (f90d557): 14 dB over a -20 target
+          original = File.binread(video_file)
+
+          expect { render(described_class.new(replace: true, verify_level: true), nil) }
+            .to raise_error(Neutraliser::LevelMismatchError, /landed -5.7 LUFS, \+14.3 LU from the plan's -20.0 LUFS/)
+          expect(Dir.children(temp_dir)).to eq(['movie.mkv'])
+          expect(File.binread(video_file)).to eq(original)
+        end
+
+        it 'expects a peak-capped file short of target by its reported shortfall' do
+          landing(-24.6)
+          decision = render(described_class.new(replace: false, verify_level: true), nil,
+                            decision: { encoder: 'aac', shortfall_lu: 4.5 })
+
+          expect(decision[:landed].expected).to eq(-24.5)
+          expect(decision[:landed].off_by).to be_within(0.001).of(-0.1)
+        end
+
+        it 'fails an output ebur128 reads no level from' do
+          landing(-Float::INFINITY)
+
+          expect { render(described_class.new(replace: false, verify_level: true), nil) }
+            .to raise_error(Neutraliser::LevelMismatchError, /read no level/)
+        end
+
+        it 'reads nothing without the flag' do
+          allow(Neutraliser::FFmpegWrapper).to receive(:read_ebur128)
+          decision = render(described_class.new(replace: false), nil)
+
+          expect(Neutraliser::FFmpegWrapper).not_to have_received(:read_ebur128)
+          expect(decision[:landed]).to be_nil
+        end
       end
     end
   end

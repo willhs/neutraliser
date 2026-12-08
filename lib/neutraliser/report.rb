@@ -24,9 +24,10 @@ module Neutraliser
 
     # state is the stamp's mode ('linear' / 'limited' / 'compressed' / 'dynamic'), or 'untouched' when
     # the file carries no record. left says why an untouched file was left alone, if known. rung is the
-    # ladder rung the stamp shows the file took (Ladder::Rung), nil without a stamp.
-    Row = Data.define(:file, :stamp, :left, :imported, :rung) do
-      def initialize(rung: nil, **fields)
+    # ladder rung the stamp shows the file took (Ladder::Rung), nil without a stamp. landed is where
+    # --verify-level read a stamped file landing when it was written (LevelCheck), if it was.
+    Row = Data.define(:file, :stamp, :left, :imported, :rung, :landed) do
+      def initialize(rung: nil, landed: nil, **fields)
         super
       end
 
@@ -61,7 +62,8 @@ module Neutraliser
         stamp = source.stamp
         Row.new(file: file, stamp: stamp, left: stamp ? nil : SkipDecider.left_record_for(file, deciders),
                 imported: stamp ? nil : SkipDecider.imported_record_for(file, deciders),
-                rung: stamp ? Ladder::Rung.of(stamp, source.primary_track) : nil)
+                rung: stamp ? Ladder::Rung.of(stamp, source.primary_track) : nil,
+                landed: stamp ? SkipDecider.landed_record_for(file, deciders) : nil)
       end
       # Judged now, not on first use: a caller may delete the files (the rate harness does) once built.
       @final_levels = {}
@@ -216,7 +218,7 @@ module Neutraliser
     # Fills @final_levels (and @dialogue, when the files are read) for one row. Judged at construction, not on
     # first use: a caller may delete the files (the rate harness does) once built.
     def judge(row, source, anchor)
-      return @final_levels[row.file] = FinalLevels.computed(stamp: row.stamp, left: row.left) unless @measure
+      return @final_levels[row.file] = FinalLevels.computed(stamp: row.stamp, left: row.left, landed: row.landed) unless @measure
 
       track = source.primary_track
       levels = measured_levels(row, track)

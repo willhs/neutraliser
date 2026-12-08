@@ -49,6 +49,19 @@ RSpec.describe Neutraliser::SkipDecider do
       expect(decider.already_processed?(video_path, other_profile)).to be false
     end
 
+    it 'keeps the landing --verify-level read, for the file as it is now' do
+      landed = Neutraliser::LevelCheck.new(expected: -21.04, target: -20.0, integrated: -21.456, true_peak: -1.6,
+                                           lra: -Float::INFINITY)
+      described_class.new(temp_dir).mark_processed(video_path, profile, landed: landed)
+
+      entry = JSON.parse(File.read(File.join(temp_dir, '.neutraliser'))).values.first
+      expect(entry['landed']).to eq('expected' => -21.04, 'target' => -20.0, 'integrated' => -21.46, 'true_peak' => -1.6)
+      expect(described_class.landed_record_for(video_path)).to have_attributes(integrated: -21.46, lra: nil, target: -20.0)
+
+      File.write(video_path, 'x' * 200)
+      expect(described_class.landed_record_for(video_path)).to be_nil
+    end
+
     it 'ignores a sidecar that cannot be read' do
       sidecar = File.join(temp_dir, '.neutraliser')
       File.write(sidecar, '{}')

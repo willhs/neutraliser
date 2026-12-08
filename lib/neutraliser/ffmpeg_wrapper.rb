@@ -99,6 +99,19 @@ module Neutraliser
       measurement.with_read_seconds(parse_read_seconds(stderr))
     end
 
+    # One audio stream's integrated loudness, range and true peak by ebur128 alone, over every channel (the
+    # --verify-level read, LevelCheck): the same decode settings as a measurement (Dolby DRC off), none of
+    # loudnorm. layout as in loudness_graph_args, for seven channels ffprobe calls `unknown`.
+    def self.read_ebur128(input_path, audio_index:, layout: nil)
+      filter = [layout && "aformat=channel_layouts=#{layout}", 'ebur128=peak=true:framelog=verbose'].compact.join(',')
+      cmd = ['ffmpeg', '-hide_banner', '-nostats', *DolbyStream::DRC_OFF, '-i', input_path,
+             '-map', "0:a:#{audio_index}", '-af', filter, '-f', 'null', '-']
+      _, stderr, status = execute_with_timeout(cmd, ANALYSIS_TIMEOUT, 'Level check')
+      raise FFmpegError.from_run('Level check', stderr, status) unless status.success?
+
+      parse_ebur128_summary(stderr)
+    end
+
     # Seconds of audio ffmpeg got through, from the last `-progress` report (microseconds), or nil when
     # the read did not ask for progress. ffmpeg exits 0 on a stream that ended early, so this is the only
     # sign that the figure came from part of the title.
@@ -410,7 +423,7 @@ module Neutraliser
 
     def self.timeout_variable(operation_name)
       case operation_name
-      when 'Loudness measurement' then 'NEUTRALISER_ANALYSIS_TIMEOUT'
+      when 'Loudness measurement', 'Level check' then 'NEUTRALISER_ANALYSIS_TIMEOUT'
       when 'Normalization', 'Restamp' then 'NEUTRALISER_NORMALIZATION_TIMEOUT'
       when 'Quick loudness sample', 'Profile slice' then 'NEUTRALISER_QUICK_TIMEOUT'
       else 'NEUTRALISER_PROBE_TIMEOUT'

@@ -102,7 +102,10 @@ module Neutraliser
     #
     # imported: an ImportedRecord when another engine (neutralise.sh) did the work, so
     # `report` can tell these files from ones nobody touched.
-    def mark_processed(file_path, profile, tolerance: nil, recipe: @recipe, left: nil, imported: nil)
+    #
+    # landed: the LevelCheck --verify-level read from the output before publishing it, kept so `report`
+    # can place a limited, compressed or dynamic file without reading it again.
+    def mark_processed(file_path, profile, tolerance: nil, recipe: @recipe, left: nil, imported: nil, landed: nil)
       entry = {
         'size' => File.size(file_path),
         'mtime' => File.mtime(file_path).to_i,
@@ -112,6 +115,7 @@ module Neutraliser
       entry['recipe'] = recipe if recipe
       entry['tolerance'] = tolerance if tolerance
       entry['left'] = left.to_h_for_entry if left
+      entry['landed'] = landed.to_h_for_entry if landed
       entry['source'] = imported.source if imported
       entry['source_status'] = imported.status if imported&.status
       entry['lra_target'] = @lra_target if @lra_target
@@ -152,7 +156,15 @@ module Neutraliser
       ImportedRecord.from_entry(entry) if entry
     end
 
+    # The LevelCheck this sidecar holds for the file as it is now, or nil.
+    def landed_record(file_path)
+      entry = current_entry(file_path)
+      LevelCheck.from_entry(entry) if entry
+    end
+
     def self.left_record_for(file_path, deciders = {}) = nearest(file_path, deciders, :left_record)
+
+    def self.landed_record_for(file_path, deciders = {}) = nearest(file_path, deciders, :landed_record)
 
     def self.imported_record_for(file_path, deciders = {}) = nearest(file_path, deciders, :imported_record)
 

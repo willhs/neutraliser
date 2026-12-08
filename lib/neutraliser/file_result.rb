@@ -6,10 +6,11 @@ module Neutraliser
   #
   # mode is how the level was changed (Mode), set on a real re-encode. left is the
   # LeftRecord to persist for a file skipped but not done (see Processor#record_outcome).
+  # landed is the LevelCheck of a file --verify-level read back before publishing it, kept in the sidecar.
   #
   # The reasons reach the run manifest as strings (`reason.to_s`), and --resume reads
   # manifests written by older versions, so none of these may be renamed or dropped.
-  FileResult = Data.define(:file, :status, :reason, :message, :mode, :left)
+  FileResult = Data.define(:file, :status, :reason, :message, :mode, :left, :landed)
 
   # (The class body: the closed lists of statuses and reasons, and the ways to make one.)
   class FileResult
@@ -18,7 +19,8 @@ module Neutraliser
       skipped: %i[already_processed unsupported_format no_audio_track low_disk silent peak_limited
                   within_tolerance object_audio codec_change too_many_channels],
       failed: %i[unreadable not_writable unsupported_subtitle timeout output_verification_failed
-                 source_changed ffmpeg_error file_manager_error processing_error invalid_result]
+                 source_changed ffmpeg_error file_manager_error processing_error invalid_result
+                 level_mismatch]
     }.freeze
 
     # The only outcomes --resume takes as the last word on a file. Every other one
@@ -41,6 +43,8 @@ module Neutraliser
       # story is "output looked corrupt, original is untouched".
       [OutputVerificationError, :output_verification_failed, 'Output verification failed'],
       [SourceChangedError, :source_changed, 'Source changed'],
+      # --verify-level read the output back and it landed off the plan: the original is untouched.
+      [LevelMismatchError, :level_mismatch, 'Level check failed'],
       # Non-retryable ffmpeg/ffprobe failure (bad container, unsupported codec,
       # failed probe), distinct from a timeout so "try again" and "this file is
       # broken" don't mix. The error names the kinds it can recognise
@@ -50,14 +54,17 @@ module Neutraliser
       [StandardError, :processing_error, 'Error processing file']
     ].freeze
 
-    def initialize(file:, status:, reason:, message: nil, mode: nil, left: nil)
+    def initialize(file:, status:, reason:, message: nil, mode: nil, left: nil, landed: nil)
       known = REASONS.fetch(status) { raise ArgumentError, "unknown status #{status.inspect}" }
       raise ArgumentError, "#{reason.inspect} is not a reason for a #{status} file" unless known.include?(reason)
 
-      super(file: File.expand_path(file), status: status, reason: reason, message: message, mode: mode, left: left)
+      super(file: File.expand_path(file), status: status, reason: reason, message: message, mode: mode, left: left,
+            landed: landed)
     end
 
-    def self.done(file, reason, mode: nil) = new(file: file, status: :done, reason: reason, mode: mode)
+    def self.done(file, reason, mode: nil, landed: nil)
+      new(file: file, status: :done, reason: reason, mode: mode, landed: landed)
+    end
 
     def self.skipped(file, reason, message: nil, left: nil)
       new(file: file, status: :skipped, reason: reason, message: message, left: left)
