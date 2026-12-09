@@ -70,18 +70,23 @@ RSpec.describe 'process --verify-level: known gaps (research 0011)', :real_ffmpe
     expect(LraFixture.measure(path)[:i]).to be_within(2.0).of(-16.0)
   end
 
-  # Gap 2. A level_mismatch leaves no record, so every later run measures and encodes the same unchanged
-  # file again and fails it again (exit 1 every sweep), and `report` cannot show it. The mismatch is
-  # deterministic: same file, same version, same plan, same landing. Made here as the existing spec makes
-  # one: the pre-26e0733 six-channel read put back.
+  # Gap 2 (fixed). A level_mismatch left no record, so every later run measured and encoded the same
+  # unchanged file again and failed it again (exit 1 every sweep), and `report` could not show it. The
+  # mismatch is deterministic: same file, same version, same settings, same landing. The sidecar now keeps
+  # it and the next such run leaves the file alone. Made here as the existing spec makes one: the
+  # pre-26e0733 six-channel read put back.
   it 'does not re-encode an unchanged file that failed the level check on the previous run' do
-    pending 'research 0011 gap 2: level_mismatch is not remembered, so it is re-encoded every run'
     allow_any_instance_of(Neutraliser::Measurement).to(receive(:with_all_channels).and_wrap_original { |original, **| original.receiver })
     path = copy_sides71
     first, = run_cli('--verify-level', path)
     expect(first).to match(/Failed by reason: level_mismatch=1/)
 
-    second, = run_cli('--verify-level', path)
+    second, status = run_cli('--verify-level', path)
     expect(second).not_to match(/Normalization: /)
+    expect(second).to match(/Left alone by reason: level_mismatch=1/)
+    expect(status).to eq(0)
+
+    expect { Neutraliser::CLI.start(['report', @dir]) }
+      .to output(/left alone: level_mismatch=1.*Failed the level check, not published: 1/m).to_stdout
   end
 end

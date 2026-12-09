@@ -67,5 +67,16 @@ module Neutraliser
 
   # The output was read back and landed more than LevelCheck::TOLERANCE_LU from where the plan said it
   # would. Raised before the output is renamed into place, so the original is untouched.
-  class LevelMismatchError < StandardError; end
+  #
+  # check: the LevelCheck that failed. left: the LeftRecord (reason level_mismatch) the sidecar keeps for
+  # the untouched original, with the levels it was measured at when the run had a measurement (not --fast).
+  class LevelMismatchError < StandardError
+    attr_reader :check, :left
+
+    def initialize(check, left: nil)
+      @check = check
+      @left = left
+      super(check.message)
+    end
+  end
 end

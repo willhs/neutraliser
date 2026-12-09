@@ -7,6 +7,9 @@ module Neutraliser
   # mode is how the level was changed (Mode), set on a real re-encode. left is the
   # LeftRecord to persist for a file skipped but not done (see Processor#record_outcome).
   # landed is the LevelCheck of a file --verify-level read back before publishing it, kept in the sidecar.
+  # A level_mismatch failure carries both: the reading that failed and the record of the untouched
+  # original, which the sidecar keeps so the next run with the same settings skips the file (level_mismatch
+  # again, as skipped) instead of encoding it to fail the same way.
   #
   # The reasons reach the run manifest as strings (`reason.to_s`), and --resume reads
   # manifests written by older versions, so none of these may be renamed or dropped.
@@ -17,7 +20,7 @@ module Neutraliser
     REASONS = {
       done: %i[normalized dry_run],
       skipped: %i[already_processed unsupported_format no_audio_track low_disk silent peak_limited
-                  within_tolerance object_audio codec_change too_many_channels],
+                  within_tolerance object_audio codec_change too_many_channels level_mismatch],
       failed: %i[unreadable not_writable unsupported_subtitle timeout output_verification_failed
                  source_changed ffmpeg_error file_manager_error processing_error invalid_result
                  level_mismatch]
@@ -70,11 +73,14 @@ module Neutraliser
       new(file: file, status: :skipped, reason: reason, message: message, left: left)
     end
 
-    def self.failed(file, reason, message: nil) = new(file: file, status: :failed, reason: reason, message: message)
+    def self.failed(file, reason, message: nil, left: nil, landed: nil)
+      new(file: file, status: :failed, reason: reason, message: message, left: left, landed: landed)
+    end
 
     def self.from_error(file, error)
       _, reason, = ERRORS.find { |klass, _, _| error.is_a?(klass) }
-      failed(file, reason || error.reason, message: error.message)
+      level = error if error.is_a?(LevelMismatchError)
+      failed(file, reason || error.reason, message: error.message, left: level&.left, landed: level&.check)
     end
 
     def self.error_label(error) = ERRORS.find { |klass, _, _| error.is_a?(klass) }.last

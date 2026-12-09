@@ -109,6 +109,16 @@ for good, and rejections can only be counted from run logs.
   the previous run".
 - Task: `84da53dc`.
 
+**Fixed 2026-12-09 (task `84da53dc`).** A `level_mismatch` is now recorded in the sidecar as a
+left-alone entry (reason `level_mismatch`, the original's measured levels) with a `rejected`
+object: the neutraliser version, the run's levelling settings (profile, target, recipe, dynamic,
+fast, limiter, compression, `--lossy71`) and the rejected reading. A later run with the same
+version and settings skips the unchanged file before probing or measuring it, as `skipped` /
+`level_mismatch`, and exits 0; `--retry-level-mismatch` tries it anyway. `report` counts it
+(`left alone: level_mismatch=N`, `Failed the level check, not published: N`). The night profile on
+`:sides71` (gap 1's residual) is a real rejection without stubs: run 1 fails it in about 4 s, run 2
+skips it in well under a second **[verified]**.
+
 ## Checked and not filed
 
 - **The limiter rung's plan ignores what the limiter takes off.** The README already says so. On

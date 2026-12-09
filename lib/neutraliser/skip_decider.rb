@@ -135,6 +135,34 @@ module Neutraliser
       save
     end
 
+    # Records that the file's output failed --verify-level (level_mismatch) and was not published. The
+    # mismatch is deterministic: the same bytes levelled the same way by the same version land the same
+    # place. So the entry keeps what the landing depends on (settings: the run's levelling settings,
+    # Processor#landing_settings; the neutraliser version) beside the left record and the failed reading,
+    # and #rejection finds it only for a run that would level the file the same way. Like any left record
+    # it has no top-level `profile`, so it never counts as done, and normalising the file later replaces it.
+    def mark_rejected(file_path, record, check, settings:)
+      @entries[tracker_key(file_path)] = {
+        'size' => File.size(file_path),
+        'mtime' => File.mtime(file_path).to_i,
+        'left' => record.to_h_for_entry,
+        'rejected' => { 'version' => VERSION, 'settings' => settings, 'landed' => check.to_h_for_entry },
+        'recorded_at' => Time.now.utc.iso8601
+      }
+      save
+    end
+
+    # The LeftRecord (level_mismatch) of an output of this file, as it is now, that failed the level check
+    # under these settings and this version, or nil. The run's sidecar first, then the file's own folder's.
+    def rejection(file_path, settings)
+      entry = [@entries[tracker_key(file_path)], neighbour_entry(file_path)].find do |candidate|
+        rejected = candidate.is_a?(Hash) && candidate['rejected']
+        rejected.is_a?(Hash) && unchanged?(candidate, file_path) &&
+          rejected['version'] == VERSION && rejected['settings'] == settings
+      end
+      LeftRecord.from_entry(entry) if entry
+    end
+
     # The record this sidecar holds for the file as it is now, or nil.
     def left_record(file_path)
       entry = current_entry(file_path)
@@ -144,10 +172,7 @@ module Neutraliser
     # The entry for the file, if its size and mtime still match.
     def current_entry(file_path)
       entry = @entries[tracker_key(file_path)]
-      return nil unless entry && File.exist?(file_path)
-      return nil if File.size(file_path) != entry['size'] || File.mtime(file_path).to_i != entry['mtime']
-
-      entry
+      entry if entry && unchanged?(entry, file_path)
     end
 
     # The ImportedRecord this sidecar holds for the file as it is now, or nil.
@@ -204,17 +229,18 @@ module Neutraliser
     end
 
     def entry_matches?(entry, file_path, profile)
-      return false unless entry
-
-      return false unless File.exist?(file_path)
-      return false if File.size(file_path) != entry['size']
-      return false if File.mtime(file_path).to_i != entry['mtime']
+      return false unless entry && unchanged?(entry, file_path)
       return false if entry['profile'] != profile[:name]
       return false if redo?(entry['recipe'])
       return false if entry['tolerance'] && @tolerance && @tolerance < entry['tolerance']
       return false if @lra_target && !(entry['lra_target'] && entry['lra_target'] <= @lra_target)
 
       true
+    end
+
+    # The entry was made for the file as it is now: same size and mtime.
+    def unchanged?(entry, file_path)
+      File.exist?(file_path) && File.size(file_path) == entry['size'] && File.mtime(file_path).to_i == entry['mtime']
     end
 
     def redo?(recipe) = @redo_recipes.include?(recipe)

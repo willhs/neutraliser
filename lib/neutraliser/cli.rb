@@ -135,7 +135,11 @@ module Neutraliser
     option :verify_level, type: :boolean, default: false,
                           desc: 'Read each output back with ebur128 before it replaces anything, and fail the file ' \
                                 '(level_mismatch, original untouched) when it landed more than 2 LU from where the plan ' \
-                                'said; the reading is kept for `report`. Costs one more decode of the track per file'
+                                'said; the reading is kept for `report`. Costs one more decode of the track per file. ' \
+                                'A file that failed is not encoded again by a run with the same settings and version'
+    option :retry_level_mismatch, type: :boolean, default: false,
+                                  desc: 'Level again files whose output failed the level check on an earlier run with ' \
+                                        'the same settings and version (otherwise left alone as level_mismatch)'
     option :linear_only, type: :boolean, default: false,
                          desc: 'Deprecated no-op: constant gain is now the default'
     def process(path)
@@ -433,6 +437,7 @@ module Neutraliser
         disk_guard: guard,
         redo_side_channels: options[:redo_side_channels],
         verify_level: options[:verify_level],
+        retry_level_mismatch: options[:retry_level_mismatch],
         redo_recipes: options[:redo_recipe].to_s.split(',').map { |text| Recipe.parse(text) }
       )
     rescue ArgumentError, FileManagerError, SystemCallError => e

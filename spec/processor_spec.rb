@@ -245,7 +245,7 @@ RSpec.describe Neutraliser::Processor do
         'input_thresh' => '-50.0',
         'target_offset' => '0.0'
       )
-      skip_decider = instance_double(Neutraliser::SkipDecider, already_processed?: false)
+      skip_decider = instance_double(Neutraliser::SkipDecider, already_processed?: false, rejection: nil)
 
       allow(processor).to receive(:analyze_loudness_for_path).and_return(measured)
       processor.instance_variable_set(:@skip_decider, skip_decider)
@@ -691,7 +691,7 @@ RSpec.describe Neutraliser::Processor do
     let(:atmos_track) do
       ProbeFixture.audio(codec: 'eac3', profile: 'Dolby Digital Plus + Dolby Atmos', channels: 6, bit_rate: '768000')
     end
-    let(:skip_decider) { instance_double(Neutraliser::SkipDecider, already_processed?: false) }
+    let(:skip_decider) { instance_double(Neutraliser::SkipDecider, already_processed?: false, rejection: nil) }
     let(:measured) do
       Neutraliser::Measurement.new(input_i: -26.0, input_tp: -12.0, input_lra: 8.0, input_thresh: -36.0,
                                    target_offset: 0.0)
@@ -915,7 +915,8 @@ RSpec.describe Neutraliser::Processor do
     let(:video_file) { File.join(temp_dir, 'movie.mkv') }
     let(:dts_track) { ProbeFixture.audio(codec: 'dts', channels: 6, bit_rate: '1509000') }
     let(:skip_decider) do
-      instance_double(Neutraliser::SkipDecider, already_processed?: false, mark_processed: nil, mark_left: nil)
+      instance_double(Neutraliser::SkipDecider, already_processed?: false, rejection: nil, mark_processed: nil,
+                                                mark_left: nil)
     end
     let(:measured) do
       Neutraliser::Measurement.new(input_i: -26.0, input_tp: -12.0, input_lra: 8.0, input_thresh: -36.0,
@@ -1015,6 +1016,52 @@ RSpec.describe Neutraliser::Processor do
         expect { described_class.new(lossy71: 'mp3') }.to raise_error(ArgumentError, /Unknown --lossy71 'mp3': use aac or opus/)
         expect(described_class.new(lossy71: 'opus').instance_variable_get(:@notes))
           .to include(/--lossy71 opus .* only with --allow-codec-change/)
+      end
+    end
+
+    # The mismatch is deterministic (same bytes, version and settings land the same place), so the sidecar
+    # keeps it and the next run that would level the file the same way leaves it alone instead of encoding
+    # it to fail again. spec/verify_level_gaps_real_spec.rb drives the same through the CLI with real ffmpeg.
+    describe 'a level_mismatch on an earlier run' do
+      before do
+        stub_probe(audio: [ProbeFixture.audio(codec: 'aac', channels: 2, bit_rate: '192000')])
+        allow(Neutraliser::FFmpegWrapper).to receive(:apply_normalization) do |_, out, *|
+          File.write(out, 'y')
+          { encoder: 'aac', mode: Neutraliser::Mode::LINEAR }
+        end
+        allow(Neutraliser::FileManager).to receive_messages(verify_file_integrity: true, output_mismatch: nil)
+        allow(Neutraliser::FFmpegWrapper).to receive(:read_ebur128)
+          .and_return(integrated: -5.7, threshold: -16.0, range: 3.0, true_peak: -0.2)
+      end
+
+      def run_level_checked(**options)
+        processor = described_class.new(replace: true, verify_level: true, **options)
+        processor.instance_variable_set(:@skip_decider, Neutraliser::SkipDecider.new(temp_dir))
+        allow(processor).to receive(:analyze_loudness_for_path).and_return(measured)
+        result = nil
+        expect { result = processor.send(:process_file, video_file) }.to output.to_stdout
+        [result, processor]
+      end
+
+      it 'fails it once, then leaves the unchanged file alone with the reason, measuring nothing' do
+        first, = run_level_checked
+        expect(first).to have_attributes(status: :failed, reason: :level_mismatch)
+        expect(Neutraliser::SkipDecider.new(temp_dir).left_record(video_file))
+          .to have_attributes(reason: 'level_mismatch', measured_i: -26.0, message: /landed -5.7 LUFS/)
+
+        second, processor = run_level_checked
+        expect(second).to have_attributes(status: :skipped, reason: :level_mismatch, message: /landed -5.7 LUFS/)
+        expect(processor).not_to have_received(:analyze_loudness_for_path)
+        expect(Neutraliser::FFmpegWrapper).to have_received(:apply_normalization).once
+      end
+
+      it 'tries it again under --retry-level-mismatch or other levelling settings' do
+        run_level_checked
+        retried, = run_level_checked(retry_level_mismatch: true)
+        limited, = run_level_checked(limit_db: 3.0)
+
+        expect([retried, limited]).to all(have_attributes(status: :failed, reason: :level_mismatch))
+        expect(Neutraliser::FFmpegWrapper).to have_received(:apply_normalization).exactly(3).times
       end
     end
 

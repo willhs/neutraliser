@@ -6,16 +6,18 @@ module Neutraliser
   # written by re-encoding, and these files are not re-encoded, so the record
   # lives in the `.neutraliser` sidecar instead.
   #
-  # Except for within tolerance it is a different fact from "done": it never
-  # makes a later run skip the file (a flag such as --limit-db or
-  # --allow-codec-change can change the answer), which is why its sidecar entry
-  # has no top-level `profile`, the key that SkipDecider matches on. Normalising
-  # the file later overwrites the entry. A within-tolerance record rides inside
-  # the entry that does mark the file processed, there to keep its levels.
+  # Except for within tolerance it is a different fact from "done": its sidecar
+  # entry has no top-level `profile`, the key that SkipDecider matches on, and
+  # it never makes a later run skip the file (a flag such as --limit-db or
+  # --allow-codec-change can change the answer), with one exception: a
+  # level_mismatch (an output --verify-level rejected) is skipped by a run that
+  # would level the file the same way (SkipDecider#rejection). Normalising the
+  # file later overwrites the entry. A within-tolerance record rides inside the
+  # entry that does mark the file processed, there to keep its levels.
   #
   # measured_* are the file's loudnorm levels when the skip came after an
-  # analysis (peak-limited, within tolerance); the object-audio and codec checks
-  # run before one, so they are nil there.
+  # analysis (peak-limited, within tolerance, level mismatch); the object-audio and
+  # codec checks run before one, and --fast has none, so they are nil there.
   #
   # target_i is the programme level (LUFS) the file was judged against when that was its own, not its
   # profile's: a dialogue-anchored aim (Ladder). nil otherwise.

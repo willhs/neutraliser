@@ -1,3 +1,7 @@
+## [2026-12-09] update | A --verify-level rejection is remembered, not re-encoded every run (research 0011 gap 2)
+
+`level_mismatch` now leaves a sidecar entry (a `level_mismatch` left record plus `rejected: {version, settings, landed}`), and a later run with the same version and levelling settings skips the unchanged file as `skipped` / `level_mismatch` without measuring it; new `process --retry-level-mismatch` overrides. `report` counts the files. Updated README (`--verify-level` section, options table), `docs/ops/data_contracts.md` (sidecar `rejected`, skip reason), research 0011 (gap 2 fixed), CHANGELOG.
+
 ## [2026-12-09] update | 7.1 under loudnorm dynamic mode: second pass driven by what loudnorm hears
 
 Fixed research 0011 gap 1. A sides-heavy 7.1 under `--allow-dynamic` landed at -33.1 LUFS for -20: loudnorm's dynamic loop compared its six-channel short-term loudness with the all-channel gate it was given, stayed under it and never started. `Measurement#heard` keeps loudnorm's own six-channel loudness and gate; `FFmpegWrapper.build_loudnorm_filter` gives them (with `linear=false`) to a 7.1 that goes dynamic. Lands at -18.3 now; the night profile on the same clip is 2.5 LU over (loudnorm's first-pass offset is limiter loss the second pass does not have), kept as a pending spec because dropping it costs film-shaped 7.1 up to 1.2 LU. Cache version 1.5. `--fast` warning reworded. Research 0011 gap 1 updated with the landing table.

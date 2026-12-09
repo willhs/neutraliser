@@ -112,6 +112,10 @@ module Neutraliser
       lines.insert(4, "  imported:           #{c[:imported]} (levelled by #{c[:imported_from].keys.join(', ')}, no tags)") if c[:imported].positive?
       lines.insert(3, "  normalised compressed: #{c[:compressed]}") if c[:compressed].positive?
       lines << "    left alone: #{c[:left].map { |reason, n| "#{reason}=#{n}" }.join(', ')}" if c[:left].any?
+      if (rejected = c[:left].fetch('level_mismatch', 0)).positive?
+        lines << "Failed the level check, not published: #{rejected} (process --verify-level; tried again by other " \
+                 'settings, a new version or --retry-level-mismatch)'
+      end
       lines << "Re-encoded over an earlier pass: #{c[:reencoded]} (mode and recipe say what the last pass did; prior holds the rest)" if c[:reencoded].positive?
       lines << "Profiles: #{c[:profiles].map { |name, n| "#{name}=#{n}" }.join(', ')}" if c[:profiles].any?
       lines << "Recipes: #{c[:recipes].map { |label, n| "#{label}=#{n}" }.join(', ')}" if c[:recipes].any?

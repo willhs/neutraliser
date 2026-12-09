@@ -130,6 +130,17 @@ RSpec.describe Neutraliser::Report do
         .to include('left_reason' => 'peak_limited', 'measured_i' => '-30.0', 'measured_lra' => '4.0')
     end
 
+    it 'counts a file whose output failed the level check, placed by its untouched levels' do
+      check = Neutraliser::LevelCheck.new(expected: -20.0, target: -20.0, integrated: -10.6, true_peak: -0.2, lra: 3.0)
+      Neutraliser::SkipDecider.new(dir).mark_rejected(File.join(dir, 'c.mkv'), peaky.with(reason: 'level_mismatch'),
+                                                      check, settings: {})
+      report = described_class.new(dir)
+
+      expect(report.counts[:left]).to eq('level_mismatch' => 1)
+      expect(report.summary).to include('left alone: level_mismatch=1', 'Failed the level check, not published: 1')
+      expect(report.rows.find { |row| row.file.end_with?('c.mkv') }.landed).to be_nil
+    end
+
     it 'counts recipes, with files from before recipes as unversioned' do
       expect(described_class.new(dir).counts[:recipes]).to eq(Neutraliser::Recipe::CURRENT.to_s => 3, 'unversioned' => 1)
       expect(described_class.new(dir).summary).to include("Recipes: #{Neutraliser::Recipe::CURRENT}=3, unversioned=1")

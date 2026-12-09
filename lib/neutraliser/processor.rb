@@ -13,7 +13,9 @@ module Neutraliser
     NORMALIZED_SUFFIX = '_normalized'.freeze
     # Reasons a file is left alone that no later run changes by itself: each waits on a
     # flag (--allow-codec-change, --allow-object-audio-loss, --lossy71). The summary names these files.
-    LEFT_FOR_A_FLAG = %i[codec_change object_audio too_many_channels].freeze
+    # level_mismatch (an output that failed --verify-level on an earlier run) waits on a change of settings or
+    # version, or on --retry-level-mismatch.
+    LEFT_FOR_A_FLAG = %i[codec_change object_audio too_many_channels level_mismatch].freeze
     FAST_REQUIRES_DYNAMIC_MESSAGE = '--fast is single-pass loudnorm and always compresses dynamics; ' \
                                     'add --allow-dynamic (or use the night profile) to accept that'.freeze
     LIMIT_NEEDS_CONSTANT_GAIN_MESSAGE = '--limit-db adds a peak limiter to constant gain; ' \
@@ -31,9 +33,10 @@ module Neutraliser
                    allow_dynamic: false, allow_object_audio_loss: false, keep_original_audio: false,
                    limit_db: nil, min_gain: nil, allow_codec_change: false, disk_guard: nil, redo_recipes: [],
                    redo_side_channels: false, lra_target: nil, centre_boost: nil, ladder: Recipe::CURRENT == Recipe::LADDER, anchor: 'programme',
-                   lossy71: nil, verify_level: false)
+                   lossy71: nil, verify_level: false, retry_level_mismatch: false)
       @replace = replace
       @verify_level = verify_level
+      @retry_level_mismatch = retry_level_mismatch
       base_profile = profile.is_a?(Hash) ? profile : Profiles.get_profile(profile)
       @anchor = anchor.to_s
       raise ArgumentError, "Unknown anchor '#{anchor}': use #{Ladder::ANCHORS.join(' or ')}" unless Ladder::ANCHORS.include?(@anchor)
@@ -435,6 +438,8 @@ module Neutraliser
         log '  Already processed, skipping'
         return FileResult.skipped(file_path, :already_processed)
       end
+      rejected = rejected_before(file_path)
+      return rejected if rejected
 
       log "Processing: #{file_path}"
       @source_fingerprint = FileManager.fingerprint(file_path)
@@ -456,7 +461,31 @@ module Neutraliser
       raise
     rescue StandardError => e
       log "  #{FileResult.error_label(e)}: #{e.message}"
-      FileResult.from_error(file_path, e)
+      record_outcome(file_path, FileResult.from_error(file_path, e))
+    end
+
+    # An output of this unchanged file failed the level check on an earlier run that levelled it the way
+    # this one would (SkipDecider#rejection): it would land in the same place and fail again, so it is not
+    # measured or encoded. Left alone as level_mismatch, which the summary names; nil to carry on.
+    def rejected_before(file_path)
+      return nil if @skip_decider.nil? || @retry_level_mismatch
+
+      record = @skip_decider.rejection(file_path, landing_settings)
+      return nil unless record
+
+      log "Skipping '#{file_path}': its output failed the level check on an earlier run"
+      log "  #{record.message}"
+      log '  Not encoded again until the file, the levelling settings or the neutraliser version change; ' \
+          '--retry-level-mismatch tries it now'
+      FileResult.skipped(file_path, :level_mismatch, message: record.message, left: record)
+    end
+
+    # What decides where an output lands, besides the file and the neutraliser version: a level_mismatch is
+    # remembered against these, so a run that would level the file differently tries it again.
+    def landing_settings
+      { 'profile' => @profile[:name], 'target' => @profile[:lufs], 'tp' => @profile[:tp], 'lra' => @profile[:lra],
+        'recipe' => @recipe, 'dynamic' => @allow_dynamic, 'fast' => @fast, 'limit_db' => @limit_db,
+        'lra_target' => @lra_target, 'centre_boost' => @centre_boost, 'lossy71' => @lossy71 }.compact
     end
 
     # The guards decide; this is where it is said and recorded. The verdict's lines
@@ -492,6 +521,8 @@ module Neutraliser
     #   (LeftRecord), not as done, because --limit-db, --allow-dynamic,
     #   --allow-object-audio-loss or --allow-codec-change can change the answer.
     #   The file is looked at again next run; the record is for `report`;
+    # - a level_mismatch is recorded as left alone too, with the settings it was levelled with, so a run that
+    #   would level it the same way skips it (#rejected_before) rather than fail it again;
     # - a dry run isn't recorded, because it did nothing.
     # Returns the result, so a caller can record and return in one step.
     def record_outcome(file_path, result)
@@ -502,6 +533,8 @@ module Neutraliser
         @skip_decider.mark_processed(@replace ? file_path : generate_output_path(file_path), @profile, landed: result.landed)
       when :within_tolerance
         @skip_decider.mark_processed(file_path, @profile, tolerance: @tolerance, left: result.left)
+      when :level_mismatch
+        @skip_decider.mark_rejected(file_path, result.left, result.landed, settings: landing_settings) if result.failed?
       else
         @skip_decider.mark_left(file_path, result.left) if result.left
       end
@@ -623,7 +656,7 @@ module Neutraliser
 
       codec_decision = render_normalization(
         original_path, working,
-        aim: aim,
+        aim: aim, measurement: measurement,
         log_message: "  Compressing (#{plan.rung.name}), then levelling #{plan.after.input_i.round(1)} LUFS " \
                      "to #{aim[:lufs]} LUFS (#{plan.applied.round(1)} dB)"
       ) do |out|
@@ -708,7 +741,7 @@ module Neutraliser
 
       render_normalization(
         original_path, working,
-        aim: aim,
+        aim: aim, measurement: measurement,
         log_message: "  Current: #{current_lufs.round(1)} LUFS, Target: #{target_lufs} LUFS (#{adjustment.round(1)} LU adjustment)"
       ) do |out|
         FFmpegWrapper.apply_normalization(working, out, measurement, aim, allow_dynamic: @allow_dynamic,
@@ -725,7 +758,8 @@ module Neutraliser
     # already has it, until it has passed verification. Verification reads the
     # output through its own Source (one probe), never the source's facts, and
     # under --verify-level reads its level too (LevelCheck, against `aim`).
-    def render_normalization(original_path, working, aim:, log_message:)
+    # measurement: the source's, kept with a level_mismatch so `report` can place the untouched original.
+    def render_normalization(original_path, working, aim:, log_message:, measurement: nil)
       committed = false
       output_path = FileManager.safe_temp_path(temp_anchor(working.path))
 
@@ -745,7 +779,7 @@ module Neutraliser
       mismatch = FileManager.output_mismatch(working, output, layout: layout)
       raise OutputVerificationError, "Output does not match the source: #{mismatch}" if mismatch
 
-      landed = check_level(output_path, output, layout, aim, codec_decision) if @verify_level
+      landed = check_level(output_path, output, layout, aim, codec_decision, measurement) if @verify_level
       commit_output(original_path, output_path)
       committed = true
       codec_decision.merge(landed: landed)
@@ -760,14 +794,18 @@ module Neutraliser
     # (LevelMismatchError, level_mismatch) when it is more than LevelCheck::TOLERANCE_LU from where the plan
     # said it would land: the aim's target less any shortfall the run reported. Before the rename, so a
     # failed check leaves the original as it was.
-    def check_level(output_path, output, layout, aim, codec_decision)
+    def check_level(output_path, output, layout, aim, codec_decision, measurement)
       index = layout.normalised.index
       track = output.audio_tracks.find { |t| t[:index] == index } || { index: index }
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       check = LevelCheck.read(output_path, track, expected: aim[:lufs] - codec_decision[:shortfall_lu].to_f,
                                                   target: aim[:lufs])
       seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-      raise LevelMismatchError, check.message unless check.ok?
+      unless check.ok?
+        raise LevelMismatchError.new(check, left: LeftRecord.for(:level_mismatch, aim, message: check.message,
+                                                                                       measurement: measurement,
+                                                                                       recipe: @recipe))
+      end
 
       log "  Level check: landed #{check.integrated.round(1)} LUFS, #{format('%+.1f', check.off_by)} LU from the " \
           "plan's #{check.expected.round(1)} LUFS (read in #{seconds.round(1)}s)"

@@ -288,6 +288,43 @@ RSpec.describe Neutraliser::SkipDecider do
       expect(described_class.left_record_for(video_path)).to be_nil
     end
 
+    describe 'a level_mismatch (an output --verify-level rejected)' do
+      let(:rejected) { record.with(reason: 'level_mismatch') }
+      let(:check) do
+        Neutraliser::LevelCheck.new(expected: -25.4, target: -20.0, integrated: -10.6, true_peak: -0.2, lra: 3.0)
+      end
+      let(:settings) { { 'profile' => 'livingroom', 'target' => -20.0, 'recipe' => 2 } }
+
+      before { described_class.new(temp_dir).mark_rejected(video_path, rejected, check, settings: settings) }
+
+      it 'is found by a later run that would level the file the same way, and is never done' do
+        later = described_class.new(temp_dir)
+
+        expect(later.rejection(video_path, settings.dup)).to eq(rejected)
+        expect(later.already_processed?(video_path, profile)).to be false
+        expect(later.left_record(video_path)).to eq(rejected)
+        expect(later.landed_record(video_path)).to be_nil # the rejected reading is not where the file landed
+      end
+
+      it 'is not found under other settings or by another version' do
+        expect(described_class.new(temp_dir).rejection(video_path, settings.merge('dynamic' => true))).to be_nil
+        stub_const('Neutraliser::VERSION', '9.9.9')
+        expect(described_class.new(temp_dir).rejection(video_path, settings)).to be_nil
+      end
+
+      it 'goes stale when the file changes' do
+        File.write(video_path, 'x' * 300)
+
+        expect(described_class.new(temp_dir).rejection(video_path, settings)).to be_nil
+      end
+
+      it 'is not mistaken for a rejection when the entry is any other left record' do
+        described_class.new(temp_dir).mark_left(video_path, record)
+
+        expect(described_class.new(temp_dir).rejection(video_path, settings)).to be_nil
+      end
+    end
+
     it 'keeps the measured levels of a close-enough file beside its processed entry' do
       within = record.with(reason: 'within_tolerance')
       decider = described_class.new(temp_dir)
