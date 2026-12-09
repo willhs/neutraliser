@@ -61,6 +61,7 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`research/0008-lossy-71-route-sceptical-review/research.md`](research/0008-lossy-71-route-sceptical-review/research.md) — Sceptical review of the opt-in --lossy71 aac|opus route: no serious bug, AAC 7.1(wide)/6.1 use a PCE, Opus-to-FLAC fallback is silent, real E-AC-3 and players untested
 - [`research/0009-unlevelled-dts-files/research.md`](research/0009-unlevelled-dts-files/research.md) — Why The Office S03E06 and other DTS / TrueHD files were never levelled: not a missing decoder (the image has one) but the codec-change skip, a quiet summary and an unswept TV root; 83 files library-wide, plus 1,842 never swept
 - [`research/0010-strategy-review-after-release/research.md`](research/0010-strategy-review-after-release/research.md) — Strategy review three weeks after v0.1.0: ranked next steps, risks and audience; verdict is evidence before features (real-library sample, output-level check, public-surface tidy)
+- [`research/0011-review-8-9-dec-landings/README.md`](research/0011-review-8-9-dec-landings/README.md) — Sceptical review of `process --verify-level`: right number, fails closed, nothing half-published, fine with `--ladder` and the dialogue anchor; two gaps filed (sides-heavy 7.1 still 13 LU low under dynamic mode by default; a `level_mismatch` is re-encoded every run)
 
 ## Tasks
 - [`tasks/0001-plex-library-analysis/task.md`](tasks/0001-plex-library-analysis/task.md) — Plex library audio analysis command (complete)
