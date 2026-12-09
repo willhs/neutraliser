@@ -497,14 +497,23 @@ module Neutraliser
     end
     DIALNORM_PROBE_FRAMES = 8
 
+    # A track above six channels that goes dynamic is given loudnorm's own six-channel loudness and gate
+    # (Measurement#heard), because its dynamic loop compares those with the short-term loudness it hears,
+    # six channels; target_offset adds the side channels' share on top. Given ebur128's all-channel figures
+    # instead, a 7.1 whose sides carry the loudness hears itself under the gate the whole way, never starts
+    # the loop, and lands 13 LU short (research 0011 gap 1). Those figures would let loudnorm's own linear
+    # check pass where the all-channel ones fail it, so the pass is told linear=false: the mode is the one
+    # predict_mode gives for the all-channel figures, as on every other track. A 7.1 that fits linear keeps
+    # the all-channel figures, which its linear gain is worked out from.
     def self.build_loudnorm_filter(measured, target_i, target_tp, target_lra)
+      heard = measured.heard if measured.heard && predict_mode(measured, { lufs: target_i, tp: target_tp, lra: target_lra }) == Mode::DYNAMIC
       "loudnorm=I=#{target_i}:TP=#{target_tp}:LRA=#{loudnorm_lra(target_lra)}" \
-        ":measured_I=#{measured.input_i}" \
+        ":measured_I=#{(heard || measured).input_i}" \
         ":measured_TP=#{measured.input_tp}" \
         ":measured_LRA=#{measured.input_lra}" \
-        ":measured_thresh=#{measured.input_thresh}" \
+        ":measured_thresh=#{(heard || measured).input_thresh}" \
         ":offset=#{measured.target_offset}" \
-        ':linear=true:print_format=summary'
+        ":linear=#{!heard}:print_format=summary"
     end
 
     # Builds the audio filter chain to apply during the normalization pass:

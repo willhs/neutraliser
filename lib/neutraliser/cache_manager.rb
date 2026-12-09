@@ -14,7 +14,10 @@ module Neutraliser
     # 1.4: a track above six channels caches loudnorm's own target_offset plus the side channels' gap, not
     # target minus loudness; the 1.3 figure was added a second time by a dynamic pass (--allow-dynamic, the
     # night profile) and played a 7.1 file about 14 dB over target. Every 1.3 entry is dropped.
-    CACHE_VERSION = '1.4'
+    # 1.5: a track above six channels also caches loudnorm's own six-channel loudness and gate
+    # (Measurement#heard), which its dynamic pass is driven by; a 1.4 entry lacks them and played a
+    # sides-heavy 7.1 13 LU under target (research 0011 gap 1). Every 1.4 entry is dropped.
+    CACHE_VERSION = '1.5'
 
     def initialize(enabled: true)
       @enabled = enabled

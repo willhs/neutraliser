@@ -43,16 +43,31 @@ RSpec.describe 'process --verify-level: known gaps (research 0011)', :real_ffmpe
     $stdout, $stderr = real
   end
 
-  # Gap 1. A 7.1 whose side channels carry the loudness, under loudnorm's dynamic mode, is published at
-  # -33.1 LUFS for a -20 target (the README's "found by it, not fixed yet"). Only --verify-level stops it,
-  # and that is off by default. A realistic 7.1 (sides quieter than the fronts) lands on target.
+  # Gap 1 (fixed). A 7.1 whose side channels carry the loudness, under loudnorm's dynamic mode, was
+  # published at -33.1 LUFS for a -20 target: loudnorm's dynamic loop was given ebur128's all-channel gate,
+  # heard its six channels under it the whole way and never started. It is now given its own six-channel
+  # figures (Measurement#heard) and lands at -18.3.
   it 'levels a sides-heavy 7.1 under --allow-dynamic to within 2 LU of target' do
-    pending 'research 0011 gap 1: 7.1 under loudnorm dynamic mode lands 13 LU under target'
     path = copy_sides71
     out, status = run_cli('--allow-dynamic', path)
 
     expect(status).to eq(0), out
     expect(LraFixture.measure(path)[:i]).to be_within(2.0).of(-20.0)
+  end
+
+  # Gap 1, what is left. The night profile on the same clip lands at -13.5 for -16 (-28.3 before the fix).
+  # The 2.5 LU over is loudnorm's own first-pass target_offset, carried into the second pass: its first
+  # pass lifted the quiet fronts 13 dB into the true-peak limiter (the loud sides' peaks with them) and lost
+  # 2.5 LU there, but the second pass, its gain net of the side channels' share, hardly touches the
+  # limiter. Dropping that offset for 7.1 lands this clip on target but leaves a film-shaped 7.1 1.2 LU
+  # under (0.6 or less with it), so it is kept (research 0011, gap 1 "Fixed").
+  it 'levels a sides-heavy 7.1 under the night profile to within 2 LU of target' do
+    pending 'research 0011 gap 1, residual: the first-pass offset is limiter loss the second pass does not have (+2.5 LU)'
+    path = copy_sides71
+    out, status = run_cli('--profile', 'night', path)
+
+    expect(status).to eq(0), out
+    expect(LraFixture.measure(path)[:i]).to be_within(2.0).of(-16.0)
   end
 
   # Gap 2. A level_mismatch leaves no record, so every later run measures and encodes the same unchanged

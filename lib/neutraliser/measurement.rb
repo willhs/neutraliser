@@ -27,7 +27,13 @@ module Neutraliser
       unnamed ? { channels: track[:channels], layout: UNNAMED_SEVEN_LAYOUT } : { channels: track[:channels] }
     end
 
-    attr_reader :input_i, :input_tp, :input_lra, :input_thresh, :target_offset
+    # The integrated loudness and gate loudnorm read itself, over the six channels it counts. Kept only on a
+    # measurement #with_all_channels widened (nil otherwise): loudnorm's dynamic loop compares what it
+    # hears, six channels, with the measured_I and measured_thresh it is given, so a dynamic pass on a 7.1
+    # must be given these, not ebur128's (FFmpegWrapper.build_loudnorm_filter; research 0011 gap 1).
+    Heard = Data.define(:input_i, :input_thresh)
+
+    attr_reader :input_i, :input_tp, :input_lra, :input_thresh, :target_offset, :heard
 
     # Seconds of audio the read got through, when it was asked to track that (nil otherwise, and from a
     # cache). Not cached and not part of ==: it describes this read, not the file.
@@ -74,7 +80,8 @@ module Neutraliser
         input_lra: hash['input_lra'].to_f,
         input_thresh: hash['input_thresh'].to_f,
         target_offset: hash['target_offset'].to_f,
-        silent: hash['silent'] == true
+        silent: hash['silent'] == true,
+        heard: hash.key?('heard_i') ? Heard.new(input_i: hash['heard_i'].to_f, input_thresh: hash['heard_thresh'].to_f) : nil
       )
     end
 
@@ -96,7 +103,7 @@ module Neutraliser
     end
 
     def initialize(input_i:, input_tp:, input_lra:, input_thresh:, target_offset:, already_at_target: false,
-                   silent: false)
+                   silent: false, heard: nil)
       @input_i = input_i
       @input_tp = input_tp
       @input_lra = input_lra
@@ -104,6 +111,7 @@ module Neutraliser
       @target_offset = target_offset
       @already_at_target = already_at_target
       @silent = silent
+      @heard = heard
     end
 
     # This measurement with the figures ebur128 read over every channel put in place of loudnorm's, which
@@ -123,12 +131,15 @@ module Neutraliser
     # fit linear) lands on the target as loudnorm hears it, six channels, so the offset carries only the
     # gap between the two readings: the side channels' share, which the dynamic pass cannot hear.
     # (Taking target - integrated here added the whole gain a second time: a 7.1 clip came out 14 dB over.)
+    # That only holds when the dynamic pass is driven by loudnorm's own six-channel figures, so they are
+    # kept as #heard.
     def with_all_channels(integrated:, threshold:, true_peak:, range: nil)
       return self if silent? || integrated.nil? || !integrated.finite?
 
       self.class.new(
         input_i: integrated, input_tp: [input_tp, true_peak || input_tp].max, input_lra: range&.finite? ? range : input_lra,
-        input_thresh: threshold || input_thresh, target_offset: target_offset + (input_i - integrated)
+        input_thresh: threshold || input_thresh, target_offset: target_offset + (input_i - integrated),
+        heard: Heard.new(input_i: input_i, input_thresh: input_thresh)
       )
     end
 
@@ -157,6 +168,7 @@ module Neutraliser
         'input_thresh' => input_thresh,
         'target_offset' => target_offset
       }
+      fields.merge!('heard_i' => heard.input_i, 'heard_thresh' => heard.input_thresh) if heard
       silent? ? fields.merge('silent' => true) : fields
     end
 

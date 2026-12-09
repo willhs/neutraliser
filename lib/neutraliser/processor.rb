@@ -683,12 +683,15 @@ module Neutraliser
     end
 
     # Single-pass loudnorm cannot hear channels 7 and 8 and --fast has no read to correct it with
-    # (an ebur128 read costs a decode, which is what --fast saves), so say so rather than hide it.
+    # (an ebur128 read costs a decode, which is what --fast saves), so say so rather than hide it. How far
+    # over depends on the mix: 1.7 LU when the sides are as loud as the rest, 7.9 on the sides-heavy
+    # fixture (research 0011), so the warning gives no bound it cannot keep.
     def warn_fast_misses_side_channels(working)
       return if Measurement.side_channels(working.primary_track).empty?
 
       log "  Warning: --fast cannot hear the side channels of this #{working.primary_track[:channels]}-channel track; " \
-          'it will land about 1.7 LU above target. Drop --fast for an exact level.'
+          'it will land above target by their share of the loudness (about 1.7 LU when they are as loud as the ' \
+          'other channels, several LU more when they carry the mix). Drop --fast for an exact level.'
     end
 
     def analyze_loudness_for_path(working, original_path)

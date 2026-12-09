@@ -100,6 +100,7 @@ The record lives in the file because the sidecar is tied to the run's root direc
 - docs/ops/runbook.md
 
 ### Change Log
+- 2026-12-09 (agent:implement): Analysis cache version 1.5 (a track above six channels also caches `heard_i` and `heard_thresh`, loudnorm's own six-channel loudness and gate, which drive its dynamic second pass; 1.4 caches are discarded).
 - 2026-12-09 (agent:implement): Sidecar `landed` object and failure reason `level_mismatch`, both from `process --verify-level`.
 - 2026-11-21 (agent:implement): Analysis cache version 1.4 (a track above six channels caches loudnorm's own `target_offset` plus the gap to ebur128's reading, not target minus loudness; 1.3 caches are discarded).
 - 2026-11-16 (agent:implement): Analysis cache version 1.3 (a track above six channels is metered over all of them, range included; 1.2 caches are discarded). `NEUTRALISER_DATE` and the sidecar `left` entry's `processed_at` are read by `process --redo-side-channels` to find 7.1 judgements made before that, which carry the same recipe as later ones

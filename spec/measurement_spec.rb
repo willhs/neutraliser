@@ -96,6 +96,20 @@ RSpec.describe Neutraliser::Measurement do
       expect(measurement.target_offset).to be_within(0.001).of(-1.76)
     end
 
+    it 'keeps loudnorm\'s own loudness and gate as what it hears, for its dynamic pass' do
+      measurement = loudnorm.with_all_channels(integrated: -25.3, threshold: -35.3, true_peak: -21.9)
+
+      expect(measurement.heard).to have_attributes(input_i: -27.07, input_thresh: -37.1)
+      expect(loudnorm.heard).to be_nil
+    end
+
+    it 'keeps what loudnorm heard through the cache' do
+      measurement = loudnorm.with_all_channels(integrated: -25.3, threshold: -35.3, true_peak: -21.9)
+
+      expect(described_class.from_cache_h(measurement.to_cache_h)).to eq(measurement)
+      expect(described_class.from_cache_h(measurement.to_cache_h).heard).to eq(measurement.heard)
+    end
+
     it 'keeps loudnorm\'s range when ebur128 printed none' do
       expect(loudnorm.with_all_channels(integrated: -25.3, threshold: -35.3, true_peak: -21.9).input_lra).to eq(3.0)
       expect(loudnorm.with_all_channels(integrated: -25.3, threshold: -35.3, true_peak: -21.9, range: Float::INFINITY).input_lra).to eq(3.0)

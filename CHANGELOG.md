@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A 7.1 whose side channels carry the loudness no longer lands 13 LU under target under `--allow-dynamic` or the night profile.** loudnorm's dynamic loop compares the six channels it hears with the measured loudness and gate it is given; it was given the all-channel figures, heard itself under the gate for the whole file and never started (-33.1 LUFS for -20 on a generated clip). The second pass of a 7.1 that goes dynamic now gets loudnorm's own six-channel figures and lands at -18.3. The night profile on the same clip still lands 2.5 LU over (research 0011). Analysis cache version 1.5 drops cached 7.1 readings without them.
+- The `--fast` warning for 7.1 no longer says the file will land "about 1.7 LU above target": on a mix whose sides carry the loudness it lands several LU more.
 - `--lossy71 opus` into MP4 / M4V works on FFmpeg 4.2, which refuses Opus in MP4 without `-strict -2`.
 - A 7.1 track `--lossy71 opus` cannot take (7.1(wide)) now says why before it becomes FLAC.
 - The `too_many_channels` message says neutraliser writes no FLAC into the container, not that the container takes none.

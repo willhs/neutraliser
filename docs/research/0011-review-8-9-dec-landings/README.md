@@ -63,6 +63,33 @@ sides-heavy mixes only **[verified]**, and those are rare in real films **[infer
   --allow-dynamic to within 2 LU of target".
 - Task: `c83bf99e`.
 
+**Fixed 2026-12-09 (task `c83bf99e`), one residual.** Cause: loudnorm's dynamic loop compares the
+short-term loudness it hears (six channels) with the `measured_I` and `measured_thresh` it is given.
+It was given ebur128's all-channel figures (-18.3, gate -28.3), so the fronts (-33) sat under the
+gate for the whole file, the loop never started, and the gain stayed at target minus `measured_I`
+(-1.7 dB) plus the side channels' offset (-13 dB). The second pass of a 7.1 that goes dynamic now
+gets loudnorm's own six-channel loudness and gate (`Measurement#heard`, cached, cache version 1.5)
+and `linear=false`, so the mode stays the one the all-channel figures predict. The `--fast`
+warning no longer promises 1.7 LU.
+
+Landings, ebur128 over all eight channels, synthetic clips, offset carried as before (A) and
+with loudnorm's first-pass offset dropped (B):
+
+| Clip | Profile | Before | A (shipped) | B |
+|---|---|---|---|---|
+| sides-heavy (`:sides71`) | livingroom -20 | -33.1 | -18.3 | -20.0 |
+| sides-heavy | night -16 | -28.3 | -13.5 | -16.0 |
+| film-shaped (loud swinging fronts, quiet steady rest) | livingroom -20 | | -20.6 | -21.2 |
+| film-shaped | night -16 | | -16.3 | -17.2 |
+| same noise on all eight | all profiles | | goes linear, on target | same |
+
+Residual: the night profile on the sides-heavy clip is 2.5 LU over. That is loudnorm's own
+first-pass `target_offset`: its first pass lifted the quiet fronts 13 dB into the true-peak limiter
+and lost 2.5 LU there, while the second pass, its gain net of the sides' share, barely reaches the
+limiter. Dropping the offset (B) fixes this clip but costs a film-shaped 7.1 up to 1.2 LU, so it
+is kept; a pending spec, "levels a sides-heavy 7.1 under the night profile to within 2 LU of
+target", tracks it. `--verify-level` rejects that file (2.5 > 2 LU).
+
 ### 2. A rejected file is re-encoded and rejected every run (important before production use)
 
 `record_outcome` writes a sidecar record only for `normalized`, `within_tolerance` or a

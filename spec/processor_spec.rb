@@ -625,6 +625,8 @@ RSpec.describe Neutraliser::Processor do
       processor.send(:process_file, video_file)
 
       expect(logged.join("\n")).to match(/--fast cannot hear the side channels.*1\.7 LU/)
+      # research 0011: a sides-heavy 7.1 lands 7.9 LU over, so 1.7 is not given as the bound
+      expect(logged.join("\n")).to match(/several LU more when they carry the mix/)
     end
 
     it 'does not warn for a 5.1 track' do

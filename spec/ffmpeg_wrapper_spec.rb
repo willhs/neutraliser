@@ -142,6 +142,32 @@ RSpec.describe Neutraliser::FFmpegWrapper do
     end
   end
 
+  # Research 0011 gap 1: loudnorm's dynamic loop compares the six channels it hears with measured_I and
+  # measured_thresh, so a 7.1 that goes dynamic is given loudnorm's own figures for those two.
+  describe 'the second pass of a 7.1 track' do
+    let(:loudnorm) do
+      Neutraliser::Measurement.from_loudnorm_json('input_i' => '-33.06', 'input_tp' => '-9.2', 'input_lra' => '0.1',
+                                                  'input_thresh' => '-43.06', 'target_offset' => '1.73')
+    end
+
+    it 'is driven by what loudnorm hears when it goes dynamic, and kept dynamic' do
+      measured = loudnorm.with_all_channels(integrated: -18.3, threshold: -28.3, true_peak: -1.0, range: 14.9)
+
+      filter = described_class.send(:build_loudnorm_filter, measured, -20.0, -1.5, 12.0)
+
+      expect(filter).to include('measured_I=-33.06', 'measured_thresh=-43.06', 'measured_LRA=14.9', 'linear=false')
+      expect(filter).to match(/offset=-13\.03/)
+    end
+
+    it 'keeps the all-channel figures when it fits linear' do
+      measured = loudnorm.with_all_channels(integrated: -25.0, threshold: -35.0, true_peak: -9.2, range: 5.0)
+
+      filter = described_class.send(:build_loudnorm_filter, measured, -20.0, -1.5, 12.0)
+
+      expect(filter).to include('measured_I=-25.0', 'measured_thresh=-35.0', 'linear=true')
+    end
+  end
+
   describe '.quick_loudness_sample' do
     it 'returns nil when file is too short for meaningful sample' do
       allow(described_class).to receive(:execute_with_timeout)
