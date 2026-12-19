@@ -1,7 +1,3 @@
-## [2026-12-20] update | Extract RunManifest and RunSummary out of Processor
-
-Extracted `.neutraliser-run-manifest.jsonl` I/O and `--resume` filtering into `RunManifest` (`lib/neutraliser/run_manifest.rb`) and summary tallying/formatting into `RunSummary` (`lib/neutraliser/run_summary.rb`), removing duplicated summary formatting from `CLI#process` and reducing `Processor` from 914 to 761 lines. Updated `docs/design/architecture.md` and `.gent/rules.md`.
-
 ## [2026-12-09] update | A --verify-level rejection is remembered, not re-encoded every run (research 0011 gap 2)
 
 `level_mismatch` now leaves a sidecar entry (a `level_mismatch` left record plus `rejected: {version, settings, landed}`), and a later run with the same version and levelling settings skips the unchanged file as `skipped` / `level_mismatch` without measuring it; new `process --retry-level-mismatch` overrides. `report` counts the files. Updated README (`--verify-level` section, options table), `docs/ops/data_contracts.md` (sidecar `rejected`, skip reason), research 0011 (gap 2 fixed), CHANGELOG.
