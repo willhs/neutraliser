@@ -3,7 +3,7 @@ type: architecture
 status: draft
 owner: will
 contributors: []
-updated: 2026-10-15
+updated: 2026-12-20
 review_cycle: 90d
 agent_write: false
 links: []
@@ -76,8 +76,9 @@ The mode tag has to be written before ffmpeg runs, but with `--allow-dynamic` lo
 
 ### Recipes, left-alone records and the remote-free rate
 
-- **Recipe** (`recipe.rb`): a version number for the leveling method, stamped as `NEUTRALISER_RECIPE` and kept in the sidecar. Profile names say where to aim; the recipe says how. `SkipDecider` ignores the recipe by default, so changing the default can never re-level a library by accident, and takes `redo_recipes:` (`process --redo-recipe`) as the deliberate re-run. Files from before recipes are `unversioned`: valid, counted, and redoable. The current recipe can't be redone (every file it wrote would qualify again).
-- **LeftRecord** (`left_record.rb`): why a file was looked at and not re-encoded (peak-limited, object audio, codec change, within tolerance), with its measured levels when there are any. A stamp needs a re-encode, so the record lives in the sidecar, shaped so it can't be mistaken for "done" (no top-level `profile`). `Report` reads it via `SkipDecider.left_record_for`.
+- **Recipe** (`recipe.rb`): a version number for the leveling method, stamped as `NEUTRALISER_RECIPE` and kept in the sidecar. Profile names say where to aim; the recipe says how (`2` constant gain, `3` the opt-in `--ladder` via `Ladder`). `SkipDecider` ignores the recipe by default, so changing the default can never re-level a library by accident, and takes `redo_recipes:` (`process --redo-recipe`) as the deliberate re-run (`--redo-side-channels` handles >6-channel files judged before all-channel metering). Files from before recipes are `unversioned`: valid, counted, and redoable. The current recipe can't be redone (every file it wrote would qualify again).
+- **LeftRecord** (`left_record.rb`): why a file was looked at and not re-encoded (`peak_limited`, `object_audio`, `codec_change`, `too_many_channels`, `level_mismatch`, `within_tolerance`), with its measured levels when there are any. A stamp needs a re-encode, so the record lives in the sidecar, shaped so it can't be mistaken for "done" (no top-level `profile`). `Report` reads it via `SkipDecider.left_record_for`.
+- **LevelCheck** (`level_check.rb`): opt-in `process --verify-level` reads the temp output's normalised track with ebur128 before renaming and fails as `level_mismatch` if >2 LU from plan; passing readings are cached in the sidecar (`landed`) for `report`, and rejections are remembered (`rejected`) so unchanged files are skipped until settings, version, or `--retry-level-mismatch` change.
 - **FinalLevels / RemoteFreeRate** (`remote_free_rate.rb`): where a file ends up (integrated loudness, LRA, target) and the share of files within 2 LU of target and at or under an LRA limit (12 LU). Levels are *computed* from the record by default (constant gain: measured + gain, range unchanged; untouched: as measured) or *measured* by reading the file (`report --measure`). A file whose levels the record can't give (`limited`, `compressed`, `dynamic`) is counted as not judged rather than guessed: a limiter run aimed at -20 LUFS measured -26, a dynamic one -26 with LRA 15.4 where the old estimate said -20 and 12.
 - **RateHarness** (`rate_harness.rb`, `neutraliser rate-sample`): an equal share of a random sample per root, copied to a scratch folder outside the library, run through the processor with `replace`, judged by `Report`. The library is only read; a work folder inside a root is refused.
 
@@ -94,27 +95,35 @@ Both flags are independent and can be combined.
 
 | Component | File | Responsibility |
 |---|---|---|
-| CLI | `lib/neutraliser/cli.rb` | Thor-based command interface |
+| CLI | `lib/neutraliser/cli.rb`, `version.rb` | Thor-based command interface and `VERSION` constant |
 | Processor | `lib/neutraliser/processor.rb` | Pipeline orchestration, resume (serial dispatch) |
-| FFmpegWrapper | `lib/neutraliser/ffmpeg_wrapper.rb` | ffmpeg/ffprobe commands, codec selection, loudnorm filter |
+| FFmpegWrapper | `lib/neutraliser/ffmpeg_wrapper.rb` | ffmpeg/ffprobe commands, loudnorm/ebur128 measurement, delegates codec selection to `CodecChoice`, typed `FFmpegError` / `Logger` |
 | ObjectAudio | `lib/neutraliser/object_audio.rb` | Atmos / DTS:X detection (stream profile, name-hinted mid-file probe) |
 | AudioAnalyser | `lib/neutraliser/audio_analyser.rb` | Loudness analysis with sidecar caching |
+| Measurement | `lib/neutraliser/measurement.rb` | Value object for loudnorm/ebur128 measurements, all-channel 7.1 adjustment, and `heard` six-channel figures |
 | CacheManager | `lib/neutraliser/cache_manager.rb` | Sidecar `.loudnorm_{profile}.json` analysis cache read/write |
 | SkipDecider | `lib/neutraliser/skip_decider.rb` | Single authority for "already normalised?" — the in-file Stamp for the same profile, cached in one `.neutraliser` sidecar (size+mtime+profile, never expires), quick LUFS sampling as an internal fallback strategy |
 | Stamp | `lib/neutraliser/stamp.rb` | Value object for the `NEUTRALISER_*` tags: what was done to a file, both directions of the tag encoding |
+| Profiles | `lib/neutraliser/profiles.rb` | Built-in `reference`, `livingroom`, and `night` profile definitions |
 | Compression | `lib/neutraliser/compression.rb` | Opt-in `--lra-target`: the six-rung `acompressor` ladder (thresholds relative to the file's loudness), a walk up it from the gentle end that measures each candidate through `FFmpegWrapper.measure_loudness(pre_filter:)` (LRA doesn't fall steadily down the ladder, so it can't bisect; no plan when no rung narrows the range by the tolerance), the optional 5.1 centre boost, and the `Plan` that wraps a `GainPlan` for the compressed signal and answers the same questions as one |
 | GainPlan | `lib/neutraliser/gain_plan.rb` | The constant-gain decision for a measurement: applied gain capped by the true-peak headroom (plus `--limit-db`), limiter filter, shortfall, direction-aware `worthwhile?` |
+| Ladder | `lib/neutraliser/ladder.rb` | Opt-in `--ladder` (recipe 3) combining gain, limiter (`LIMIT_DB` 6), and compression (`LRA_LIMIT` 13) with per-file `Ladder.aim` for programme or dialogue anchors |
+| LevelCheck | `lib/neutraliser/level_check.rb` | Opt-in `--verify-level` ebur128 post-encode check against the planned level (`level_mismatch` on >2 LU error) |
+| DialogueMeter / Dialogue | `lib/neutraliser/dialogue_meter.rb`, `dialogue.rb` | Read-only centre-channel dialogue estimate, dialnorm reading, and `DialogueRate` for `report --measure`, `rate-sample`, and `--anchor dialogue` |
+| DolbyStream | `lib/neutraliser/dolby_stream.rb` | Preserves AC-3 / E-AC-3 dialnorm and disables stream DRC (`-drc_scale 0`) across decode/encode |
 | DiskGuard / RunLock | `lib/neutraliser/disk_guard.rb`, `run_lock.rb` | Free-space floors (skip a file / abort the run) and the flock run lock, for unattended NAS sweeps |
-| ManifestImport | `lib/neutraliser/manifest_import.rb` | Carries the retired `neutralise.sh` manifest into `.neutraliser` sidecars |
+| ManifestImport / ImportedRecord | `lib/neutraliser/manifest_import.rb`, `imported_record.rb` | Carries the retired `neutralise.sh` manifest into `.neutraliser` sidecars and models imported entries for `report` |
 | Source | `lib/neutraliser/source.rb` | What one ffprobe run says about a file; the only place that picks the primary track (see [One probe per file](#one-probe-per-file)) |
-| Guards / FileResult / Mode | `lib/neutraliser/guards.rb`, `file_result.rb`, `mode.rb` | The six pre-encode checks answer with a `Guards::Verdict` and never log or raise; `Processor` logs it and builds a `FileResult` (closed reasons per status); `Mode` is the one spelling of linear/limited/compressed/dynamic |
+| Guards / FileResult / Mode | `lib/neutraliser/guards.rb`, `file_result.rb`, `mode.rb` | The pre-encode checks answer with a `Guards::Verdict` and never log or raise; `Processor` logs it and builds a `FileResult` (closed reasons per status); `Mode` is the one spelling of linear/limited/compressed/dynamic |
 | AudioLayout / RemuxPlan | `lib/neutraliser/audio_layout.rb`, `remux_plan.rb` | The output's audio order and dispositions, and the ffmpeg argv built from it; the output check compares the written file with the same layout |
-| CodecChoice | `lib/neutraliser/codec_choice.rb` | The one answer to "what encoder replaces this track", read by the codec-change guard and the encode |
-| Report | `lib/neutraliser/report.rb` | `neutraliser report`: reads stamps and left-alone records across a directory, counts, per-file rows and the remote-free rate |
-| Recipe | `lib/neutraliser/recipe.rb` | The leveling method's version number; what `--redo-recipe` accepts |
+| CodecChoice / CodecTables | `lib/neutraliser/codec_choice.rb`, `codec_tables.rb` | The one answer to "what encoder replaces this track" (`CodecChoice.decide`, incl. `--lossy71`) and container/quality tables, read by the codec-change guard and the encode |
+| Report | `lib/neutraliser/report.rb` | `neutraliser report`: reads stamps, imported records, and left-alone records across a directory, counts, per-file rows, ladder rungs, and the remote-free rate |
+| Recipe | `lib/neutraliser/recipe.rb` | The leveling method's version number; what `--redo-recipe` and `--redo-side-channels` accept |
 | LeftRecord | `lib/neutraliser/left_record.rb` | Why a file was left as it is, with measured levels; stored in the sidecar |
-| RemoteFreeRate | `lib/neutraliser/remote_free_rate.rb` | `FinalLevels` (computed or measured) and the share of files within 2 LU of target and under an LRA limit |
+| RemoteFreeRate | `lib/neutraliser/remote_free_rate.rb` | `FinalLevels` (computed, `landed`, or measured) and the share of files within 2 LU of target and under an LRA limit |
 | RateHarness | `lib/neutraliser/rate_harness.rb` | `neutraliser rate-sample`: a recipe tried on copies of a random sample across roots |
+| PlexAnalyzer / LoudnessEstimate / PlexEnv | `lib/neutraliser/plex_analyzer.rb`, `loudness_estimate.rb`, `plex_env.rb` | Plex library loudness triage (`analyze-plex`), sampled error-range verdicts (`Unclear`), and literal `.env` reader |
+| VideoFiles | `lib/neutraliser/video_files.rb` | Literal directory walk, supported extensions, and leftover temp detection |
 | FileManager | `lib/neutraliser/file_manager.rb` | Atomic file replacement, integrity verification |
 | LocalStager | `lib/neutraliser/local_stager.rb` | Stage files to local NVMe for fast processing, copy result back |
 
@@ -138,6 +147,7 @@ Both flags are independent and can be combined.
 - docs/ops/runbook.md
 
 ### Change Log
+- 2026-12-20 (agent:sleep-cycle): Updated components table and pipeline notes for Ladder, LevelCheck, DialogueMeter, DolbyStream, PlexAnalyzer, ImportedRecord, `--lossy71`, and `--redo-side-channels`; bumped `updated` date
 - 2026-11-08 (agent:sleep-cycle): Components table gains Source, Guards/FileResult/Mode, AudioLayout/RemuxPlan, CodecChoice; codec step names CodecChoice
 - 2026-10-20 (agent:prod-parity): Added GainPlan, DiskGuard/RunLock and ManifestImport components
 

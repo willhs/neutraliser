@@ -1,7 +1,7 @@
 ---
 title: "Plex Library Audio Volume Analysis Guide"
 created: 2025-09-25
-updated: 2026-11-01
+updated: 2026-12-20
 status: complete
 owner: claude
 contributors: []
@@ -182,7 +182,7 @@ Files requiring adjustment are listed with:
 - **Current**: Measured LUFS level
 - **Target**: Recommended target level for content type
 - **Diff**: Difference in dB (+ means too loud, - means too quiet)
-- **Status**: Classification (Too Loud, Too Quiet, OK)
+- **Status**: Classification (Too Loud, Too Quiet, OK, Unclear)
 
 ### Recommendations
 
@@ -322,13 +322,13 @@ print(f"Files needing urgent attention: {len(worst_files)}")
 
 ### Custom Target Levels
 
-`--target_level` still works on `process` for a one-off numeric LUFS target
+`--target-level` still works on `process` for a one-off numeric LUFS target
 that doesn't match any named profile (`analyze-plex` doesn't expose this —
 it reports against a named `--profile`, matching what `process` will do by
 default):
 
 ```bash
-neutraliser process /library --target_level -27
+neutraliser process /library --target-level -27
 ```
 
 ## Best Practices
@@ -395,6 +395,8 @@ neutraliser process /library --target_level -27
   it never appears in `ps` output or shell history.
 
 ## Change Log
+
+- 2026-12-20: Clarified `Unclear` status in table description and fixed `--target-level` flag spelling
 
 - 2026-11-01: Sampled estimates carry an error range; `Unclear` verdict; five windows instead of one; `--full`.
 - 2026-08-07: Folded into the main pipeline (FFmpegWrapper/Measurement/Profiles/Logger); fixed the token-in-shell and sentinel-float bugs. `--concurrent-jobs`/`--cache-results` (never implemented) removed from docs; `--profile`/`--tolerance` added, replacing the old per-content-type target table.
