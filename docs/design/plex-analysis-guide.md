@@ -1,4 +1,5 @@
 ---
+type: reference
 title: "Plex Library Audio Volume Analysis Guide"
 created: 2025-09-25
 updated: 2026-12-20

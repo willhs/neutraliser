@@ -1,4 +1,7 @@
 ---
+id: prod-parity-with-neutralise-sh
+type: spec
+purpose: "Prod parity with media-server's neutralise.sh"
 created: 2026-10-20
 updated: 2026-10-20
 ---

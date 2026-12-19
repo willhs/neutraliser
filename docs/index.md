@@ -20,6 +20,9 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`philosophy/vision.md`](philosophy/vision.md) — North star: consistent volume for your media library, least lossy processing
 - [`work/roadmap.md`](work/roadmap.md) — Route to the vision's default and the 0.1 criteria
 - [`philosophy/form.md`](philosophy/form.md) — Shape of the tool: Ruby CLI, volume pipeline, copy or replace
+- [`philosophy/goals.md`](philosophy/goals.md) — Why the project exists and non-negotiable outcomes
+- [`philosophy/principles.md`](philosophy/principles.md) — Engineering and product tenets
+- [`philosophy/glossary.md`](philosophy/glossary.md) — Project-specific vocabulary
 
 ## Design
 - [`design/architecture.md`](design/architecture.md) — Normalisation pipeline, codec selection, component table, performance flags
@@ -27,6 +30,8 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`design/adr/0002-performance-flags.md`](design/adr/0002-performance-flags.md) — Decision: `--fast` and `--local-stage` flags; benchmark results
 - [`design/adr/0003-optional-voice-gate-for-dialogue.md`](design/adr/0003-optional-voice-gate-for-dialogue.md) — Decision: dialogue is estimated from the centre channel with no new dependency; a Silero voice gate is an optional gem plus pinned model, not built until real files need it. Silero licence checked: MIT
 - [`design/plex-analysis-guide.md`](design/plex-analysis-guide.md) — User guide for the `analyze-plex` command
+- [`design/design_system.md`](design/design_system.md) — Component and interaction guidelines
+- [`design/identity.md`](design/identity.md) — Brand, tone, and identity anchors
 
 ## Operations
 - [`ops/runbook.md`](ops/runbook.md) — Operational procedures and recovery steps

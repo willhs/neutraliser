@@ -1,4 +1,7 @@
 ---
+id: performance-optimization
+type: spec
+purpose: "Performance investigation for large media batches"
 created: 2025-09-29
 updated: 2025-09-29
 ---

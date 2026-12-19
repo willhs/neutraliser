@@ -1,4 +1,7 @@
 ---
+id: video-volume-normalisation
+type: spec
+purpose: "Core video volume normalisation specification"
 title: "Video Volume Normalisation (\"Neutralisation\") Implementation"
 created: 2025-09-26
 status: completed

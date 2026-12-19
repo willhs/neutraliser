@@ -1,3 +1,9 @@
+---
+id: video-volume-normalisation-plan
+type: spec
+purpose: "Implementation plan for EBU R128 two-pass upgrade"
+---
+
 # Video Volume Normalisation Implementation Plan
 
 ## Overview

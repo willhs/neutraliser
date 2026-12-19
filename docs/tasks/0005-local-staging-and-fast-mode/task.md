@@ -1,4 +1,7 @@
 ---
+id: local-staging-and-fast-mode
+type: spec
+purpose: "Local NVMe staging and single-pass fast mode specification"
 created: 2026-03-07
 updated: 2026-03-07
 ---

@@ -1,3 +1,9 @@
+---
+id: fresh-install-retest-2026-11
+type: note
+purpose: "Fresh-install retest (2026-11-01): source, local gem, GHCR image, and docker build routes verified on synthetic clip"
+---
+
 # Fresh-install retest, 2026-11-01
 
 Follow-up to the 2026-08-08 test (task 1e605e7f), which pre-dates the October changes and the Docker image. Followed the README literally as a stranger, on `main` at `801ea90` (the commit the `:latest` GHCR image was built from: its `org.opencontainers.image.revision` label matches).

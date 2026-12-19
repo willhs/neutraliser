@@ -1,3 +1,9 @@
+---
+id: performance-optimization-plan
+type: spec
+purpose: "Performance optimization implementation plan"
+---
+
 # Performance Optimization for Large Media Batch Processing Implementation Plan
 
 ## Overview

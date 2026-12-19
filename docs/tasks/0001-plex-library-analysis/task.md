@@ -1,4 +1,7 @@
 ---
+id: plex-library-analysis
+type: spec
+purpose: "Plex library audio analysis command specification"
 title: "Plex Library Audio Volume Analysis"
 created: 2025-09-25
 updated: 2025-09-25
