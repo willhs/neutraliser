@@ -581,7 +581,7 @@ RSpec.describe Neutraliser::Processor do
         Neutraliser::FileResult.skipped('d.mkv', :within_tolerance)
       ]
 
-      summary = processor.send(:summarize_results, found: 4, queued: 4, resumed: 0, manifest_path: nil, results: results)
+      summary = Neutraliser::RunSummary.build(found: 4, queued: 4, resumed: 0, manifest_path: nil, results: results)
 
       expect(summary).to include(linear: 2, dynamic: 1)
     end

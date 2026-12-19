@@ -150,18 +150,7 @@ module Neutraliser
 
       return unless summary.is_a?(Hash)
 
-      line = "Summary: found=#{summary[:found]}, queued=#{summary[:queued]}, resumed=#{summary[:resumed]}, " \
-             "done=#{summary[:done]}, skipped=#{summary[:skipped]}, failed=#{summary[:failed]}, " \
-             "linear=#{summary[:linear]}, dynamic=#{summary[:dynamic]}, limited=#{summary[:limited]}"
-      line += ", compressed=#{summary[:compressed]}" if summary[:compressed].to_i.positive?
-      puts line
-      if summary[:failed_by_reason]&.any?
-        puts "Failed by reason: #{summary[:failed_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
-      end
-      if summary[:left_by_reason]&.any?
-        puts "Left alone by reason: #{summary[:left_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
-      end
-      puts "Manifest: #{summary[:manifest_path]}" if summary[:manifest_path]
+      RunSummary.cli_lines(summary).each { |line| puts line }
       exit EXIT_DISK_ABORT if summary[:aborted]
       exit 1 if summary[:failed].to_i.positive?
     rescue FFmpegNotFoundError => e

@@ -909,9 +909,9 @@ RSpec.describe 'pre-release review', :real_ffmpeg do
 
     it 'writes a manifest record for a file name that is not valid UTF-8' do
       manifest = File.join(dir, 'manifest.jsonl')
-      processor = Neutraliser::Processor.new
+      run_manifest = Neutraliser::RunManifest.new(manifest, profile: Neutraliser::Profiles.default_profile, replace: false)
 
-      processor.send(:append_manifest_entry, manifest, file: "/m/caf\xE9.mkv", status: 'queued')
+      run_manifest.queue(["/m/caf\xE9.mkv"])
 
       expect(JSON.parse(File.read(manifest))['file']).to eq('/m/caf�.mkv')
     end

@@ -15,7 +15,9 @@ A Ruby CLI tool that normalises audio volume in video files using industry-stand
 ## Architecture Overview
 
 ### Core Components
-- **`Processor`**: Main orchestration class handling file/directory processing
+- **`Processor`**: Main orchestration class handling per-file and directory normalization
+- **`RunManifest`**: Append-only `.neutraliser-run-manifest.jsonl` ledger for directory runs — queuing, immediate per-file outcome recording, and `--resume` filtering
+- **`RunSummary`**: Aggregates `FileResult` outcomes into the run summary hash and formats it for both the run log and the CLI stdout summary
 - **`SkipDecider`**: Single authority for "already normalised?" — the in-file `NEUTRALISER_*` stamp for the same profile, cached in one `.neutraliser` sidecar (size+mtime+profile), quick LUFS sampling as an internal fallback
 - **`Stamp`**: Value object for the `NEUTRALISER_*` tags written on the normalised track and container (schema: `docs/ops/data_contracts.md`). `mode` and `recipe` are the last pass's; `prior` holds every earlier pass
 - **`Compression`**: Opt-in `--lra-target` / `--centre-boost`. A ladder of six `acompressor` rungs (thresholds relative to the file's loudness); the gentlest rung whose measured LRA is within target + tolerance is found by walking up from the gentle end (each candidate is one `loudnorm` read through a `pre_filter`; LRA doesn't fall steadily down the ladder, so it can't bisect), then `GainPlan` levels the compressed signal. No rung reaches it: the narrowest, or no compression at all when none narrows the range by the tolerance. Stamped `compressed`. Off by default; refuses `--allow-dynamic`, `--fast`, `--fast-verify`, the night profile

@@ -96,7 +96,9 @@ Both flags are independent and can be combined.
 | Component | File | Responsibility |
 |---|---|---|
 | CLI | `lib/neutraliser/cli.rb`, `version.rb` | Thor-based command interface and `VERSION` constant |
-| Processor | `lib/neutraliser/processor.rb` | Pipeline orchestration, resume (serial dispatch) |
+| Processor | `lib/neutraliser/processor.rb` | Per-file and directory pipeline orchestration (serial dispatch) |
+| RunManifest | `lib/neutraliser/run_manifest.rb` | Append-only `.neutraliser-run-manifest.jsonl` ledger: queuing, immediate outcome recording, and `--resume` filtering |
+| RunSummary | `lib/neutraliser/run_summary.rb` | Run summary aggregation (`FileResult` tallies, failure/left-alone groups) and log/CLI formatting |
 | FFmpegWrapper | `lib/neutraliser/ffmpeg_wrapper.rb` | ffmpeg/ffprobe commands, loudnorm/ebur128 measurement, delegates codec selection to `CodecChoice`, typed `FFmpegError` / `Logger` |
 | ObjectAudio | `lib/neutraliser/object_audio.rb` | Atmos / DTS:X detection (stream profile, name-hinted mid-file probe) |
 | AudioAnalyser | `lib/neutraliser/audio_analyser.rb` | Loudness analysis with sidecar caching |
@@ -147,6 +149,7 @@ Both flags are independent and can be combined.
 - docs/ops/runbook.md
 
 ### Change Log
+- 2026-12-20 (agent:implement): Extracted `RunManifest` and `RunSummary` out of `Processor` (and duplicated summary formatting out of `CLI`)
 - 2026-12-20 (agent:sleep-cycle): Updated components table and pipeline notes for Ladder, LevelCheck, DialogueMeter, DolbyStream, PlexAnalyzer, ImportedRecord, `--lossy71`, and `--redo-side-channels`; bumped `updated` date
 - 2026-11-08 (agent:sleep-cycle): Components table gains Source, Guards/FileResult/Mode, AudioLayout/RemuxPlan, CodecChoice; codec step names CodecChoice
 - 2026-10-20 (agent:prod-parity): Added GainPlan, DiskGuard/RunLock and ManifestImport components

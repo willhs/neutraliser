@@ -1,5 +1,3 @@
-require 'json'
-require 'time'
 require 'pathname'
 require_relative 'skip_decider'
 
@@ -9,13 +7,7 @@ module Neutraliser
     # The profile this run aims for, target level applied.
     attr_reader :profile
 
-    MANIFEST_FILENAME = '.neutraliser-run-manifest.jsonl'.freeze
     NORMALIZED_SUFFIX = '_normalized'.freeze
-    # Reasons a file is left alone that no later run changes by itself: each waits on a
-    # flag (--allow-codec-change, --allow-object-audio-loss, --lossy71). The summary names these files.
-    # level_mismatch (an output that failed --verify-level on an earlier run) waits on a change of settings or
-    # version, or on --retry-level-mismatch.
-    LEFT_FOR_A_FLAG = %i[codec_change object_audio too_many_channels level_mismatch].freeze
     FAST_REQUIRES_DYNAMIC_MESSAGE = '--fast is single-pass loudnorm and always compresses dynamics; ' \
                                     'add --allow-dynamic (or use the night profile) to accept that'.freeze
     LIMIT_NEEDS_CONSTANT_GAIN_MESSAGE = '--limit-db adds a peak limiter to constant gain; ' \
@@ -96,7 +88,7 @@ module Neutraliser
       elsif File.file?(path)
         @skip_decider = new_skip_decider(File.dirname(path))
         results, aborted = run_files([path])
-        summarize_results(found: 1, queued: 1, resumed: 0, manifest_path: nil, results: results, aborted: aborted)
+        RunSummary.build(found: 1, queued: 1, resumed: 0, manifest_path: nil, results: results, aborted: aborted)
       else
         log "Error: Path '#{path}' does not exist"
         exit 1
@@ -210,76 +202,60 @@ module Neutraliser
 
     def process_directory(dir_path)
       video_files = find_video_files(dir_path)
-      manifest_path = manifest_path_for(dir_path)
-      # A dry run decides nothing, so it leaves no record for --resume to trust.
-      written_manifest = manifest_path unless @dry_run
+      manifest = build_manifest(dir_path)
       @skip_decider = new_skip_decider(dir_path)
 
       if video_files.empty?
         log "No video files found in '#{dir_path}'"
-        return summarize_results(
+        return RunSummary.build(
           found: 0,
           queued: 0,
           resumed: 0,
-          manifest_path: written_manifest,
+          manifest_path: manifest.written_path,
           results: []
         )
       end
 
       log "Found #{video_files.length} video file(s)"
-      files_to_process, resumed_count = files_for_run(video_files, manifest_path)
+      files_to_process, resumed_count = manifest.pending(video_files, resume: @resume)
+      log "Resume mode: skipping #{resumed_count} completed file(s)" if @resume && resumed_count.positive?
 
       if files_to_process.empty?
         log 'Resume mode: no remaining files to process'
-        return summarize_results(
+        return RunSummary.build(
           found: video_files.length,
           queued: 0,
           resumed: resumed_count,
-          manifest_path: written_manifest,
+          manifest_path: manifest.written_path,
           results: []
         )
       end
 
-      files_to_process.each do |file_path|
-        append_manifest_entry(written_manifest, file: file_path, status: 'queued')
-      end
+      manifest.queue(files_to_process)
 
-      results, aborted = run_files(files_to_process, manifest_path: written_manifest)
+      results, aborted = run_files(files_to_process, manifest: manifest)
 
-      summary = summarize_results(
+      summary = RunSummary.build(
         found: video_files.length,
         queued: files_to_process.length,
         resumed: resumed_count,
-        manifest_path: written_manifest,
+        manifest_path: manifest.written_path,
         results: results,
         aborted: aborted
       )
 
-      log(
-        "Run summary: queued=#{summary[:queued]}, done=#{summary[:done]}, " \
-        "skipped=#{summary[:skipped]}, failed=#{summary[:failed]}, resumed=#{summary[:resumed]}, " \
-        "linear=#{summary[:linear]}, dynamic=#{summary[:dynamic]}, limited=#{summary[:limited]}#{compressed_count(summary)}"
-      )
-      log_failure_groups(summary)
-      log_left_groups(summary)
-
+      RunSummary.log(summary)
       summary
     end
 
     # Runs files in order. A disk-guard abort ends the run: what was done so
     # far is kept, the rest stays queued for the next run.
-    #
-    # Each file's outcome goes into the run manifest the moment it finishes,
-    # not when the whole run does. A multi-hour run over a big library is
-    # routinely stopped part-way (Ctrl-C, SIGTERM, a crash); `--resume` reads
-    # the manifest, so batching the writes to the end left such a run with a
-    # manifest of "queued" lines and nothing to resume from.
-    def run_files(files, manifest_path: nil)
+    def run_files(files, manifest: nil)
       results = []
       files.each do |file|
         result = normalize_file_result(process_one(file), file)
         results << result
-        record_result(manifest_path, result) if manifest_path
+        manifest&.record(result)
       end
       [results, false]
     rescue DiskGuard::Abort => e
@@ -287,139 +263,14 @@ module Neutraliser
       [results, true]
     end
 
-    def files_for_run(video_files, manifest_path)
-      return [video_files, 0] unless @resume
-
-      manifest_entries = load_manifest_entries(manifest_path)
-      pending_files = video_files.reject do |file_path|
-        resume_terminal?(manifest_entries[File.expand_path(file_path).scrub])
-      end
-
-      resumed_count = video_files.length - pending_files.length
-      log "Resume mode: skipping #{resumed_count} completed file(s)" if resumed_count.positive?
-
-      [pending_files, resumed_count]
-    end
-
-    # Only a final outcome, reached by a run asking for the same thing.
-    def resume_terminal?(entry)
-      return false unless entry && FileResult.final_reason?(entry['reason'])
-      # An earlier run called these done, and this one was asked for more. SkipDecider
-      # decides, on one probe, so a file this redo already did isn't done twice.
-      return false if (@redo_recipes.any? || @redo_side_channels || @lra_target) && FileResult.done_reason?(entry['reason'])
-
-      entry['profile'] == @profile[:name] && entry['target_lufs'] == @profile[:lufs] && entry['replace'] == @replace
-    end
-
-    def load_manifest_entries(manifest_path)
-      return {} unless File.exist?(manifest_path)
-
-      entries = {}
-      File.foreach(manifest_path) do |line|
-        next if line.strip.empty?
-
-        entry = JSON.parse(line)
-        next unless entry['file'] && entry['status']
-
-        entries[entry['file']] = entry
-      rescue JSON::ParserError
-        next
-      end
-      entries
-    rescue StandardError => e
-      log "Warning: Could not read run manifest '#{manifest_path}': #{e.message}"
-      {}
-    end
-
-    def manifest_path_for(dir_path)
-      File.join(dir_path, MANIFEST_FILENAME)
-    end
-
-    def record_result(manifest_path, result)
-      append_manifest_entry(
-        manifest_path,
-        file: result.file,
-        status: result.status.to_s,
-        reason: result.reason,
-        message: result.message,
-        normalization_type: result.mode&.label
+    def build_manifest(dir_path)
+      RunManifest.for_directory(
+        dir_path,
+        profile: @profile,
+        replace: @replace,
+        dry_run: @dry_run,
+        redo_done: @redo_recipes.any? || @redo_side_channels || !@lra_target.nil?
       )
-    end
-
-    def append_manifest_entry(manifest_path, file:, status:, reason: nil, message: nil, normalization_type: nil)
-      return unless manifest_path
-
-      entry = {
-        timestamp: Time.now.utc.iso8601,
-        file: File.expand_path(file).scrub,
-        status: status,
-        profile: @profile[:name],
-        target_lufs: @profile[:lufs],
-        replace: @replace
-      }
-      entry[:reason] = reason.to_s if reason
-      entry[:message] = message.scrub if message && !message.empty?
-      entry[:normalization_type] = normalization_type if normalization_type
-
-      File.open(manifest_path, 'a') { |manifest| manifest.puts(JSON.generate(entry)) }
-    rescue StandardError => e
-      log "Warning: Could not write run manifest entry (#{e.class}): #{e.message}"
-    end
-
-    def summarize_results(found:, queued:, resumed:, manifest_path:, results:, aborted: false)
-      failures = results.select(&:failed?)
-      not_writable = failures.select { |result| result.reason == :not_writable }
-      left_alone = results.select { |result| result.skipped? && result.reason != :already_processed }
-
-      {
-        found: found,
-        queued: queued,
-        resumed: resumed,
-        done: results.count(&:done?),
-        skipped: results.count(&:skipped?),
-        failed: failures.length,
-        linear: count_mode(results, Mode::LINEAR),
-        dynamic: count_mode(results, Mode::DYNAMIC),
-        limited: count_mode(results, Mode::LIMITED),
-        compressed: count_mode(results, Mode::COMPRESSED),
-        aborted: aborted,
-        failed_by_reason: failures.map(&:reason).tally,
-        left_by_reason: left_alone.map(&:reason).tally,
-        left_for_a_flag: left_alone.select { |result| LEFT_FOR_A_FLAG.include?(result.reason) },
-        not_writable_dirs: not_writable.map { |result| File.dirname(result.file) }.uniq.sort,
-        manifest_path: manifest_path,
-        results: results
-      }
-    end
-
-    def count_mode(results, mode)
-      results.count { |result| result.mode == mode }
-    end
-
-    # Whole folders failing the same way (a TV show the NAS user can't write
-    # to) read as one line per folder, not hundreds of per-file errors.
-    def log_failure_groups(summary)
-      return if summary[:failed_by_reason].empty?
-
-      log "Failed by reason: #{summary[:failed_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
-      return if summary[:not_writable_dirs].empty?
-
-      log "Not writable — fix permissions on #{summary[:not_writable_dirs].length} folder(s):"
-      summary[:not_writable_dirs].each { |dir| log "  #{dir}" }
-    end
-
-    # A sweep's bare skipped= count puts a DTS file it would not touch next to the
-    # thousands it already did, so a file that stays quiet for good (The Office S03E06,
-    # research 0009) never shows. Files left alone are counted by reason, and the ones
-    # only a flag can change are named, since no later run will touch them by itself.
-    def log_left_groups(summary)
-      return if summary[:left_by_reason].empty?
-
-      log "Left alone by reason: #{summary[:left_by_reason].map { |reason, count| "#{reason}=#{count}" }.join(', ')}"
-      return if summary[:left_for_a_flag].empty?
-
-      log "Left alone until a flag allows it (#{summary[:left_for_a_flag].length}):"
-      summary[:left_for_a_flag].each { |result| log "  #{result.reason}: #{result.file}" }
     end
 
     # Everything per-file happens under this rescue, so one bad file (a name
@@ -681,10 +532,6 @@ module Neutraliser
 
     def centre_note(plan)
       plan.centre_boost_db.positive? ? ", centre +#{plan.centre_boost_db} dB" : nil
-    end
-
-    def compressed_count(summary)
-      summary[:compressed].to_i.positive? ? ", compressed=#{summary[:compressed]}" : ''
     end
 
     # Constant-gain mode only: a file far from target whose peak ceiling
