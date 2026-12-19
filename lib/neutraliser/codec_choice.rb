@@ -88,9 +88,8 @@ module Neutraliser
 
       # 2. Lossless source — prefer lossless output if container supports it
       if LOSSLESS_CODECS.include?(source_codec)
-        return 'flac' if allowed.include?('flac')
-        return 'pcm_s24le' if allowed.include?('pcm_s24le')
-        return 'pcm_s16le' if allowed.include?('pcm_s16le')
+        lossless = %w[flac pcm_s24le pcm_s16le].find { |c| allowed.include?(c) }
+        return lossless if lossless
       end
 
       # 3. Beyond 5.1 (7.1, 6.1): ffmpeg's AC-3 / E-AC-3 stop at 5.1. FLAC by default; --lossy71's AAC or
@@ -100,9 +99,8 @@ module Neutraliser
 
       # 3b. Non-encodable surround — prefer lossless if container supports it, else AC3/EAC3
       if channels >= 6
-        return 'flac' if allowed.include?('flac')
-        return 'eac3' if allowed.include?('eac3')
-        return 'ac3' if allowed.include?('ac3')
+        surround = %w[flac eac3 ac3].find { |c| allowed.include?(c) }
+        return surround if surround
       end
 
       # 4. Container default fallback

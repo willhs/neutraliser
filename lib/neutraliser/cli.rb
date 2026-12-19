@@ -75,6 +75,32 @@ module Neutraliser
     EXIT_DISK_ABORT = 4
     EXIT_SIGNAL_BASE = 128
 
+    RECIPE_OPTION_KEYS = %i[
+      profile target_level tolerance allow_dynamic limit_db min_gain
+      allow_codec_change allow_object_audio_loss ladder anchor lra_target lossy71
+    ].freeze
+
+    PROCESS_OPTION_KEYS = (RECIPE_OPTION_KEYS + %i[
+      replace cache dry_run fast_verify resume fast local_stage
+      keep_original_audio centre_boost redo_side_channels verify_level retry_level_mismatch
+    ]).freeze
+
+    def self.remote_free_options(measure_default: false)
+      measure_note = measure_default ? 'With --measure (the default)' : 'With --measure'
+      option :within, type: :numeric, default: RemoteFreeRate::WITHIN_LU,
+                      desc: 'Remote-free: loudness within this many LU of the target'
+      option :lra_limit, type: :numeric, default: RemoteFreeRate::LRA_LIMIT,
+                         desc: 'Remote-free: loudness range at or under this many LU'
+      option :dialogue, type: :boolean, default: true,
+                        desc: "#{measure_note}, also read each file for its dialogue level and loudness above dialogue " \
+                              '(read-only; one more decode of the centre channel)'
+      option :dialogue_target, type: :numeric, default: DialogueAnchor::DEFAULT.target,
+                               desc: 'Dialogue-anchored remote-free: dialogue within --within LU of this many LUFS'
+      option :ldr_limit, type: :numeric, default: DialogueAnchor::DEFAULT.ldr_limit,
+                         desc: 'Dialogue-anchored remote-free: programme at most this many LU above dialogue'
+    end
+    private_class_method :remote_free_options
+
     desc 'process PATH', 'Process video file(s) at PATH'
     option :replace, type: :boolean, default: false, desc: 'Replace original files instead of creating copies'
     option :target_level, type: :numeric, desc: 'Target LUFS level for normalisation (overrides profile)'
@@ -200,16 +226,7 @@ module Neutraliser
                      desc: 'Read every file for its loudness as it is now (slow: decodes each file) instead of computing it from the records'
     option :profile, type: :string, default: 'livingroom',
                      desc: 'Target for files with no record, which are only judged under --measure'
-    option :within, type: :numeric, default: RemoteFreeRate::WITHIN_LU,
-                    desc: 'Remote-free: loudness within this many LU of the target'
-    option :lra_limit, type: :numeric, default: RemoteFreeRate::LRA_LIMIT,
-                       desc: 'Remote-free: loudness range at or under this many LU'
-    option :dialogue, type: :boolean, default: true,
-                      desc: 'With --measure, also read each file for its dialogue level and loudness above dialogue (read-only; one more decode of the centre channel)'
-    option :dialogue_target, type: :numeric, default: DialogueAnchor::DEFAULT.target,
-                             desc: 'Dialogue-anchored remote-free: dialogue within --within LU of this many LUFS'
-    option :ldr_limit, type: :numeric, default: DialogueAnchor::DEFAULT.ldr_limit,
-                       desc: 'Dialogue-anchored remote-free: programme at most this many LU above dialogue'
+    remote_free_options
     def report(path)
       raise Thor::Error, "Error: Path '#{path}' does not exist" unless File.exist?(path)
 
@@ -250,14 +267,7 @@ module Neutraliser
     option :allow_codec_change, type: :boolean, default: false, desc: 'Recipe: process DTS / TrueHD anyway'
     option :lossy71, type: :string, enum: CodecChoice::LOSSY_71.keys, desc: 'Recipe: 7.1 E-AC-3 / AC-3 / DTS as AAC or Opus (see process --lossy71)'
     option :allow_object_audio_loss, type: :boolean, default: false, desc: 'Recipe: process Atmos / DTS:X anyway'
-    option :within, type: :numeric, default: RemoteFreeRate::WITHIN_LU, desc: 'Remote-free: within this many LU of target'
-    option :lra_limit, type: :numeric, default: RemoteFreeRate::LRA_LIMIT, desc: 'Remote-free: loudness range at or under N LU'
-    option :dialogue, type: :boolean, default: true,
-                      desc: 'With --measure (the default), also read each file for its dialogue level and loudness above dialogue (read-only; one more decode of the centre channel)'
-    option :dialogue_target, type: :numeric, default: DialogueAnchor::DEFAULT.target,
-                             desc: 'Dialogue-anchored remote-free: dialogue within --within LU of this many LUFS'
-    option :ldr_limit, type: :numeric, default: DialogueAnchor::DEFAULT.ldr_limit,
-                       desc: 'Dialogue-anchored remote-free: programme at most this many LU above dialogue'
+    remote_free_options(measure_default: true)
     def rate_sample(*roots)
       raise Thor::Error, 'Error: give at least one root folder' if roots.empty?
 
@@ -366,10 +376,11 @@ module Neutraliser
     def gib(value) = value && (value * DiskGuard::GIB).to_i
 
     def recipe_options
-      { profile: options[:profile], target_level: options[:target_level], tolerance: options[:tolerance],
-        allow_dynamic: options[:allow_dynamic], limit_db: options[:limit_db], min_gain: options[:min_gain],
-        allow_codec_change: options[:allow_codec_change], allow_object_audio_loss: options[:allow_object_audio_loss],
-        ladder: options[:ladder], anchor: options[:anchor], lra_target: options[:lra_target], lossy71: options[:lossy71] }
+      pick_options(RECIPE_OPTION_KEYS)
+    end
+
+    def pick_options(keys)
+      keys.to_h { |key| [key, options[key]] }
     end
 
     def print_plan(harness)
@@ -402,31 +413,8 @@ module Neutraliser
     def build_processor
       guard = DiskGuard.new(min_free: gib(options[:min_free_gb]), abort_free: gib(options[:abort_free_gb]))
       Processor.new(
-        replace: options[:replace],
-        target_level: options[:target_level],
-        profile: options[:profile],
-        tolerance: options[:tolerance],
-        cache: options[:cache],
-        dry_run: options[:dry_run],
-        fast_verify: options[:fast_verify],
-        resume: options[:resume],
-        fast: options[:fast],
-        local_stage: options[:local_stage],
-        allow_dynamic: options[:allow_dynamic],
-        allow_object_audio_loss: options[:allow_object_audio_loss],
-        keep_original_audio: options[:keep_original_audio],
-        limit_db: options[:limit_db],
-        min_gain: options[:min_gain],
-        lra_target: options[:lra_target],
-        centre_boost: options[:centre_boost],
-        allow_codec_change: options[:allow_codec_change],
-        lossy71: options[:lossy71],
-        ladder: options[:ladder],
-        anchor: options[:anchor],
+        **pick_options(PROCESS_OPTION_KEYS),
         disk_guard: guard,
-        redo_side_channels: options[:redo_side_channels],
-        verify_level: options[:verify_level],
-        retry_level_mismatch: options[:retry_level_mismatch],
         redo_recipes: options[:redo_recipe].to_s.split(',').map { |text| Recipe.parse(text) }
       )
     rescue ArgumentError, FileManagerError, SystemCallError => e

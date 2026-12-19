@@ -42,6 +42,9 @@ module Neutraliser
     # Seconds a subprocess gets to exit after SIGTERM before it is killed.
     STOP_GRACE_S = 2
 
+    # verbose suppresses frame logs at the default info level, including on FFmpeg 4.2.
+    EBUR128_FILTER = 'ebur128=peak=true:framelog=verbose'.freeze
+
     # input_args are inserted before -i (e.g. ["-headers", "X-Plex-Token: ...\r\n"]
     # for authenticating a remote stream). That keeps the credential out of the
     # URL, and so out of ffmpeg's logs, but it is still in argv and visible to
@@ -62,14 +65,11 @@ module Neutraliser
     def self.measure_loudness(input_path, target_i: -20.0, target_tp: -1.5, target_lra: 12.0, input_args: [],
                               duration: nil, start_offset: nil, audio_index: 0, pre_filter: nil, channels: nil,
                               track_read: false, layout: nil)
-      loudnorm = "loudnorm=I=#{target_i}:TP=#{target_tp}:LRA=#{loudnorm_lra(target_lra)}:print_format=json"
-      cmd = ['ffmpeg', '-hide_banner', '-nostats', *DolbyStream::DRC_OFF, *input_args]
-      cmd += ['-ss', start_offset.round.to_s] if start_offset&.positive?
-      cmd += ['-i', input_path]
-      cmd += ['-t', duration.to_s] if duration
-      cmd += loudness_graph_args(audio_index, pre_filter, loudnorm, channels, layout)
-      cmd += ['-progress', 'pipe:2'] if track_read
-      cmd += ['-f', 'null', '-']
+      loudnorm = "#{loudnorm_params(target_i, target_tp, target_lra)}:print_format=json"
+      graph = loudness_graph_args(audio_index, pre_filter, loudnorm, channels, layout)
+      cmd = null_sink_cmd(input_path, graph, input_args: input_args,
+                                             start_at: (start_offset.round if start_offset&.positive?),
+                                             duration: duration, track_read: track_read)
 
       _, stderr, status = execute_with_timeout(cmd, ANALYSIS_TIMEOUT, 'Loudness measurement')
       raise FFmpegError.from_run('Measurement', stderr, status) unless status.success?
@@ -87,8 +87,7 @@ module Neutraliser
 
       head = ["[0:a:#{audio_index}]", pre_filter && "#{pre_filter},", layout && "aformat=channel_layouts=#{layout},",
               'asplit[a][b]'].compact.join
-      # verbose suppresses frame logs at the default info level, including on FFmpeg 4.2.
-      ['-filter_complex', "#{head};[a]#{loudnorm}[loudnorm];[b]ebur128=peak=true:framelog=verbose[ebur]",
+      ['-filter_complex', "#{head};[a]#{loudnorm}[loudnorm];[b]#{EBUR128_FILTER}[ebur]",
        '-map', '[loudnorm]', '-map', '[ebur]']
     end
 
@@ -103,9 +102,8 @@ module Neutraliser
     # --verify-level read, LevelCheck): the same decode settings as a measurement (Dolby DRC off), none of
     # loudnorm. layout as in loudness_graph_args, for seven channels ffprobe calls `unknown`.
     def self.read_ebur128(input_path, audio_index:, layout: nil)
-      filter = [layout && "aformat=channel_layouts=#{layout}", 'ebur128=peak=true:framelog=verbose'].compact.join(',')
-      cmd = ['ffmpeg', '-hide_banner', '-nostats', *DolbyStream::DRC_OFF, '-i', input_path,
-             '-map', "0:a:#{audio_index}", '-af', filter, '-f', 'null', '-']
+      filter = [layout && "aformat=channel_layouts=#{layout}", EBUR128_FILTER].compact.join(',')
+      cmd = null_sink_cmd(input_path, ['-map', "0:a:#{audio_index}", '-af', filter])
       _, stderr, status = execute_with_timeout(cmd, ANALYSIS_TIMEOUT, 'Level check')
       raise FFmpegError.from_run('Level check', stderr, status) unless status.success?
 
@@ -231,15 +229,8 @@ module Neutraliser
       return nil if total_duration < duration * 2 # File too short for meaningful sample
 
       # Start sampling from middle of file
-      start_time = (total_duration - duration) / 2
-
-      cmd = [
-        'ffmpeg', '-hide_banner', '-nostats', *DolbyStream::DRC_OFF,
-        '-ss', start_time.to_s, '-i', input_path,
-        '-t', duration.to_s,
-        *loudness_graph_args(audio_index, nil, "loudnorm=I=#{target_i}:print_format=json", channels, layout),
-        '-f', 'null', '-'
-      ]
+      graph = loudness_graph_args(audio_index, nil, "loudnorm=I=#{target_i}:print_format=json", channels, layout)
+      cmd = null_sink_cmd(input_path, graph, start_at: (total_duration - duration) / 2, duration: duration)
 
       _, stderr, status = execute_with_timeout(cmd, QUICK_TIMEOUT, 'Quick loudness sample')
       return nil unless status.success?
@@ -325,7 +316,7 @@ module Neutraliser
       primary_track = source.primary_track
       codec_decision = decide_codec(source, output_path, lossy71: lossy71)
 
-      loudnorm_filter = "loudnorm=I=#{profile[:lufs]}:TP=#{profile[:tp]}:LRA=#{loudnorm_lra(profile[:lra])}:print_format=summary"
+      loudnorm_filter = "#{loudnorm_params(profile[:lufs], profile[:tp], profile[:lra])}:print_format=summary"
       loudnorm_filter += ",#{pin_sample_rate(primary_track[:sample_rate])}" if primary_track[:sample_rate]
 
       # Single-pass loudnorm has no prior measurement pass, so it always
@@ -352,15 +343,12 @@ module Neutraliser
 
       Open3.popen3(*cmd) do |stdin, stdout, stderr, wait_thr|
         stdin.close
-
-        # Use IO.select with timeout to safely handle slow operations
+        streams = { stdout => stdout_str, stderr => stderr_str }
+        open_streams = streams.keys
         start_time = Time.now
-        stdout_eof = false
-        stderr_eof = false
 
-        until stdout_eof && stderr_eof
-          elapsed = Time.now - start_time
-          if elapsed > timeout_seconds
+        until open_streams.empty?
+          if Time.now - start_time > timeout_seconds
             # Don't guess at corruption. The overwhelmingly common cause is a
             # large file on a slow or contended mount, and telling someone
             # their media is broken when it isn't sends them chasing ghosts.
@@ -372,22 +360,15 @@ module Neutraliser
           end
 
           # Check which streams have data available (with 1 second timeout per iteration)
-          ready = IO.select([stdout, stderr].compact, nil, nil, 1)
+          ready = IO.select(open_streams, nil, nil, 1)
           next unless ready
 
           ready[0].each do |io|
-            if io == stdout
-              data = io.read_nonblock(4096)
-              stdout_str << data
-            elsif io == stderr
-              data = io.read_nonblock(4096)
-              stderr_str << data
-            end
+            streams[io] << io.read_nonblock(4096)
           rescue IO::WaitReadable
             # Nothing to read right now
           rescue EOFError
-            stdout_eof = true if io == stdout
-            stderr_eof = true if io == stderr
+            open_streams.delete(io)
           end
         end
 
@@ -505,9 +486,23 @@ module Neutraliser
     # check pass where the all-channel ones fail it, so the pass is told linear=false: the mode is the one
     # predict_mode gives for the all-channel figures, as on every other track. A 7.1 that fits linear keeps
     # the all-channel figures, which its linear gain is worked out from.
+    def self.null_sink_cmd(input_path, graph_args, input_args: [], start_at: nil, duration: nil, track_read: false)
+      cmd = ['ffmpeg', '-hide_banner', '-nostats', *DolbyStream::DRC_OFF, *input_args]
+      cmd += ['-ss', start_at.to_s] if start_at
+      cmd += ['-i', input_path]
+      cmd += ['-t', duration.to_s] if duration
+      cmd += graph_args
+      cmd += ['-progress', 'pipe:2'] if track_read
+      cmd + ['-f', 'null', '-']
+    end
+
+    def self.loudnorm_params(target_i, target_tp, target_lra)
+      "loudnorm=I=#{target_i}:TP=#{target_tp}:LRA=#{loudnorm_lra(target_lra)}"
+    end
+
     def self.build_loudnorm_filter(measured, target_i, target_tp, target_lra)
       heard = measured.heard if measured.heard && predict_mode(measured, { lufs: target_i, tp: target_tp, lra: target_lra }) == Mode::DYNAMIC
-      "loudnorm=I=#{target_i}:TP=#{target_tp}:LRA=#{loudnorm_lra(target_lra)}" \
+      "#{loudnorm_params(target_i, target_tp, target_lra)}" \
         ":measured_I=#{(heard || measured).input_i}" \
         ":measured_TP=#{measured.input_tp}" \
         ":measured_LRA=#{measured.input_lra}" \
@@ -631,6 +626,8 @@ module Neutraliser
                          :parse_ebur128_summary,
                          :estimate_bitrate_from_packets,
                          :loudnorm_lra,
+                         :loudnorm_params,
+                         :null_sink_cmd,
                          :build_loudnorm_filter,
                          :build_audio_filter,
                          :parse_mode,
