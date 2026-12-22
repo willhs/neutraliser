@@ -669,13 +669,14 @@ module Neutraliser
       File.join(File.dirname(File.realpath(working_path)), File.basename(working_path))
     end
 
+    # The checks run at the last moment before the rename: after the copy back under --local-stage, which
+    # takes minutes on a slow mount, long enough for an upgrade to land or a name to be taken.
     def commit_output(original_path, output_path)
-      assert_source_unchanged(original_path)
       destination = @replace ? original_path : generate_output_path(original_path)
-      # Asked again here: the name may have been taken during the encode.
-      raise OutputExistsError, destination if !@replace && File.exist?(destination) && !SkipDecider.made?(destination)
-
-      @stager.commit(output_path, destination, replace: @replace)
+      @stager.commit(output_path, destination, replace: @replace) do
+        assert_source_unchanged(original_path)
+        raise OutputExistsError, destination if !@replace && File.exist?(destination) && !SkipDecider.made?(destination)
+      end
       log @replace ? "  Replaced: #{original_path}" : "  Saved: #{destination}"
     end
 

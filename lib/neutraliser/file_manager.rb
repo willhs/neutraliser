@@ -108,7 +108,9 @@ module Neutraliser
     # Copies a potentially large file without exposing a partial destination.
     # The copy is completed beside the destination and published with one
     # rename, so ENOSPC, network errors, and interrupts leave any existing
-    # destination untouched.
+    # destination untouched. A block is called between the copy and the rename, for
+    # a last look at what is about to be overwritten (the copy can take minutes);
+    # raising there keeps the destination as it is.
     def self.atomic_copy(source_path, destination_path)
       destination_path = File.realpath(destination_path) if File.symlink?(destination_path)
       temp_path = safe_temp_path(destination_path)
@@ -121,6 +123,7 @@ module Neutraliser
         end
       end
       keep_owner(temp_path, existing) if existing
+      yield if block_given?
       File.rename(temp_path, destination_path)
     ensure
       FileUtils.rm_f(temp_path) if temp_path

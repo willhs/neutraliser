@@ -28,14 +28,14 @@ module Neutraliser
     # Owns the replace x staging commit matrix: staged output always goes
     # back via stage_out+cleanup; unstaged output is renamed from its temp name
     # over the original, or onto the copy's own name, once it has been verified.
-    def commit(output_path, destination, replace:)
+    # before_publish runs immediately before the rename, after any copy back.
+    def commit(output_path, destination, replace:, &before_publish)
       if @enabled
-        stage_out(output_path, destination)
+        stage_out(output_path, destination, &before_publish)
         cleanup(output_path)
-      elsif replace
-        FileManager.atomic_replace(output_path, destination)
       else
-        FileManager.publish(output_path, destination)
+        before_publish&.call
+        replace ? FileManager.atomic_replace(output_path, destination) : FileManager.publish(output_path, destination)
       end
     end
 
@@ -53,9 +53,9 @@ module Neutraliser
       FileUtils.rm_f(local_path) if local_path && !copied
     end
 
-    def stage_out(local_path, remote_destination)
+    def stage_out(local_path, remote_destination, &)
       Neutraliser.logger.log "  Staging out: #{local_path} -> #{remote_destination}"
-      FileManager.atomic_copy(local_path, remote_destination)
+      FileManager.atomic_copy(local_path, remote_destination, &)
     end
 
     def cleanup(local_path)

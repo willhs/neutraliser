@@ -183,8 +183,6 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       end
       run_cli('--replace', '--local-stage', film)
       expect(File.exist?(upgrade)).to be(false)
-
-      pending 'research 0012 finding 5: "has the source changed?" is asked before the copy back, not after it'
       expect(duration(film)).to be_within(0.5).of(8)
     end
 
