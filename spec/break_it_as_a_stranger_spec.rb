@@ -304,17 +304,20 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       ((samples.index { |sample| sample > loud } / 48_000.0) - video) * 1000
     end
 
-    it 'keeps an AVI with MP3 audio in sync' do
-      only_on_recent_ffmpeg
-      film = at('film.avi')
-      ffmpeg!('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=25:duration=5', '-f', 'lavfi', '-i',
-              "sine=f=1000:d=5:r=48000,volume='if(gte(t,1),0.05,0.0005)':eval=frame", '-c:v', 'mpeg4', '-c:a', 'libmp3lame', film)
-      before = tone_onset_ms(film)
-      out, = run_cli('--replace', film)
-      expect(out).to include('Replaced:')
+    %w[libmp3lame aac ac3].each do |encoder|
+      it "keeps an AVI with #{encoder} audio in sync over two passes" do
+        only_on_recent_ffmpeg
+        film = at('film.avi')
+        ffmpeg!('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=25:duration=5', '-f', 'lavfi', '-i',
+                "sine=f=1000:d=5:r=48000,volume='if(gte(t,1),0.05,0.0005)':eval=frame", '-c:v', 'mpeg4', '-c:a', encoder, film)
+        before = tone_onset_ms(film)
 
-      pending 'research 0012 finding 11: AVI keeps no encoder delay, so each pass moves the audio about 23 ms later'
-      expect(tone_onset_ms(film)).to be_within(5).of(before)
+        %w[-20 -24].each do |target|
+          out, = run_cli('--replace', '--target-level', target, film)
+          expect(out).to include('Replaced:')
+          expect(tone_onset_ms(film)).to be_within(3).of(before)
+        end
+      end
     end
 
     it 'keeps 16-bit FLAC at 16 bits' do

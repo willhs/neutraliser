@@ -11,6 +11,10 @@ module Neutraliser
     # Stream kinds whose tags have to be mapped one by one (audio is mapped by layout).
     COPIED_KINDS = { 'v' => :video, 's' => :subtitle, 't' => :attachment }.freeze
 
+    # Samples of padding these encoders put before the audio. Most containers record it and players skip
+    # it; AVI can't, so the sound would land that much later on every pass (23 ms for MP3 at 48 kHz).
+    ENCODER_DELAY_SAMPLES = { 'libmp3lame' => 1105, 'aac' => 1024, 'ac3' => 256 }.freeze
+
     attr_reader :layout, :container, :mdta
 
     # A stream copy writes an MKV cover back as a one-frame video track, so each one is left out of the
@@ -62,7 +66,7 @@ module Neutraliser
         'ffmpeg', '-hide_banner', '-y', *DolbyStream::DRC_OFF, '-i', @source.path,
         # Video stream - always copy
         '-map', '0:v?', '-c:v', 'copy',
-        '-filter_complex', "[0:a:#{layout.normalised.source_index}]#{@filter}[norm]",
+        '-filter_complex', "[0:a:#{layout.normalised.source_index}]#{@filter}#{delay_trim}[norm]",
         *audio_map_args,
         # An explicit stream-scoped -map_metadata turns ffmpeg's automatic per-stream
         # metadata copy off for the whole command, and the filtered primary track has
@@ -90,6 +94,15 @@ module Neutraliser
     end
 
     private
+
+    # Takes the encoder's delay off the front of the filtered audio, keeping its start time, so the
+    # padding the encoder adds lands where the trimmed samples were.
+    def delay_trim
+      samples = ENCODER_DELAY_SAMPLES[@codec_decision[:encoder]]
+      return '' unless container == '.avi' && samples
+
+      ",atrim=start_sample=#{samples},asetpts=PTS-#{samples}/SR/TB"
+    end
 
     def audio_map_args
       layout.outputs.flat_map do |output|
