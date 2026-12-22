@@ -208,12 +208,22 @@ module Neutraliser
     # A leftover from a killed run is reported by VideoFiles.leftover_temps.
     def self.safe_temp_path(original_path)
       dir = File.dirname(original_path)
-      basename = File.basename(original_path, File.extname(original_path))
       ext = File.extname(original_path)
 
       # Use secure random to avoid collisions
-      temp_name = ".#{basename}_neutraliser_#{SecureRandom.hex(8)}#{ext}"
-      File.join(dir, temp_name)
+      suffix = "_neutraliser_#{SecureRandom.hex(8)}#{ext}"
+      # The restamp prefixes this name again, so leave room for that too.
+      basename = clip_name(File.basename(original_path, ext), MAX_NAME_BYTES - '.restamp-.'.bytesize - suffix.bytesize)
+      File.join(dir, ".#{basename}#{suffix}")
+    end
+
+    # The longest file name the usual file systems take, in bytes.
+    MAX_NAME_BYTES = 255
+
+    # name cut to at most `bytes` bytes, never through the middle of a character. The temp and staged
+    # names add to the file's own, which may already be near the limit.
+    def self.clip_name(name, bytes)
+      name.bytesize > bytes ? name.byteslice(0, bytes).scrub('') : name
     end
 
     def self.verify_file_integrity(file_path, source = Source.new(file_path))

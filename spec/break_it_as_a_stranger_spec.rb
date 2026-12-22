@@ -383,12 +383,25 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       expect(Neutraliser::Source.new(web).stamp).not_to be_nil
     end
 
-    it 'processes a file whose name leaves no room for the temp suffix' do
-      film = clip("#{'x' * 230}.mkv")
-      run_cli('--replace', film)
+    # 248 bytes of three-byte characters, so a cut by bytes alone would split one.
+    [[], ['--local-stage']].each do |flags|
+      it "processes a file whose name leaves no room for the temp suffix #{flags.join}" do
+        film = clip("#{'映' * 81}x.mkv")
+        out, = run_cli('--replace', *flags, film)
 
-      pending 'research 0012 finding 14: the temp name adds 30 bytes, so names over 225 bytes fail after a full measure'
-      expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+        expect(out).to include('Replaced:')
+        expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+        expect(Dir.children(@dir).grep(/_neutraliser_/)).to be_empty
+      end
+    end
+
+    it 'says at once that a copy of such a file cannot be named' do
+      film = clip("#{'x' * 245}.mkv")
+      out, status = run_cli(film)
+
+      expect(out).to include("the copy's name would be longer than 255 bytes")
+      expect(out).not_to include('Saved:')
+      expect(status).to eq(1)
     end
   end
 end

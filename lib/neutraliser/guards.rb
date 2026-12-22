@@ -65,7 +65,9 @@ module Neutraliser
     # The finished output is renamed onto the copy's name, so whatever is there is lost. Only an earlier
     # run's own copy may be: anything else (the user's own film_normalized.mkv) fails the file.
     def copy_name(copy_path)
-      return PROCEED unless copy_path && File.exist?(copy_path) && !SkipDecider.made?(copy_path)
+      return PROCEED unless copy_path
+      return name_too_long if File.basename(copy_path).bytesize > FileManager::MAX_NAME_BYTES
+      return PROCEED unless File.exist?(copy_path) && !SkipDecider.made?(copy_path)
 
       message = OutputExistsError.new(copy_path).message
       Verdict.failure(:output_exists, message: message, log: ["  Not overwritten: #{message}"])
@@ -193,6 +195,11 @@ module Neutraliser
     end
 
     private
+
+    def name_too_long
+      message = "the copy's name would be longer than #{FileManager::MAX_NAME_BYTES} bytes; shorten the file's name or use --replace"
+      Verdict.failure(:file_manager_error, message: message, log: ["  Name too long: #{message}"])
+    end
 
     # The end of the too_many_channels message: the --lossy71 values that would write this track here.
     def lossy71_hint(track, container)

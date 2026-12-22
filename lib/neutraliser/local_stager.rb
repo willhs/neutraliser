@@ -41,8 +41,9 @@ module Neutraliser
 
     def stage_in(remote_path)
       ext = File.extname(remote_path)
-      basename = File.basename(remote_path, ext)
-      local_path = File.join(@staging_dir, "#{basename}_#{SecureRandom.hex(6)}#{ext}")
+      suffix = "_#{SecureRandom.hex(6)}#{ext}"
+      basename = FileManager.clip_name(File.basename(remote_path, ext), FileManager::MAX_NAME_BYTES - suffix.bytesize)
+      local_path = File.join(@staging_dir, "#{basename}#{suffix}")
 
       copied = false
       Neutraliser.logger.log "  Staging in: #{remote_path} -> #{local_path}"
