@@ -124,20 +124,18 @@ module Neutraliser
       entry['source'] = imported.source if imported
       entry['source_status'] = imported.status if imported&.status
       entry['lra_target'] = @lra_target if @lra_target
-      @entries[tracker_key(file_path)] = entry
-      save
+      write(file_path, entry)
     end
 
     # Records that the file was looked at and left alone (see LeftRecord). It
     # never counts as processed, and overwrites any earlier entry for the file.
     def mark_left(file_path, record)
-      @entries[tracker_key(file_path)] = {
-        'size' => File.size(file_path),
-        'mtime' => File.mtime(file_path).to_i,
-        'left' => record.to_h_for_entry,
-        'recorded_at' => Time.now.utc.iso8601
-      }
-      save
+      write(file_path, {
+              'size' => File.size(file_path),
+              'mtime' => File.mtime(file_path).to_i,
+              'left' => record.to_h_for_entry,
+              'recorded_at' => Time.now.utc.iso8601
+            })
     end
 
     # Records that the file's output failed --verify-level (level_mismatch) and was not published. The
@@ -147,14 +145,13 @@ module Neutraliser
     # and #rejection finds it only for a run that would level the file the same way. Like any left record
     # it has no top-level `profile`, so it never counts as done, and normalising the file later replaces it.
     def mark_rejected(file_path, record, check, settings:)
-      @entries[tracker_key(file_path)] = {
-        'size' => File.size(file_path),
-        'mtime' => File.mtime(file_path).to_i,
-        'left' => record.to_h_for_entry,
-        'rejected' => { 'version' => VERSION, 'settings' => settings, 'landed' => check.to_h_for_entry },
-        'recorded_at' => Time.now.utc.iso8601
-      }
-      save
+      write(file_path, {
+              'size' => File.size(file_path),
+              'mtime' => File.mtime(file_path).to_i,
+              'left' => record.to_h_for_entry,
+              'rejected' => { 'version' => VERSION, 'settings' => settings, 'landed' => check.to_h_for_entry },
+              'recorded_at' => Time.now.utc.iso8601
+            })
     end
 
     # The LeftRecord (level_mismatch) of an output of this file, as it is now, that failed the level check
@@ -352,6 +349,28 @@ module Neutraliser
       # filesystem failures should trigger normal analysis, not abort a run.
       Neutraliser.logger.log "  Warning: Could not read tracker file (#{e.class}): #{e.message}"
       {}
+    end
+
+    # Two runs can share a folder, so an entry is merged into the sidecar as it is on disk now, under a
+    # lock: saving the copy read at the start would erase what the other run has recorded since.
+    def write(file_path, entry)
+      folder = lock_folder
+      @entries = @entries.merge(load)
+      @entries[tracker_key(file_path)] = entry
+      save
+    ensure
+      folder&.close
+    end
+
+    # flock on the folder itself, so no extra file appears in a media library. A file system that can't
+    # lock a folder (some network shares) is written without one.
+    def lock_folder
+      folder = File.open(File.dirname(@path))
+      folder.flock(File::LOCK_EX)
+      folder
+    rescue SystemCallError
+      folder&.close
+      nil
     end
 
     def save

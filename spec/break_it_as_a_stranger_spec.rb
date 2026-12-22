@@ -114,9 +114,23 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       second.mark_processed(at('b.avi'), profile)
       later = Neutraliser::SkipDecider.new(@dir)
       expect(later.current_entry(at('b.avi'))).to include('profile' => 'livingroom')
-
-      pending 'research 0012 finding 10: each run writes the whole sidecar from the copy it read at the start'
       expect(later.current_entry(at('a.avi'))).to include('profile' => 'livingroom')
+    end
+
+    it 'keeps every record when runs write one folder\'s sidecar at the same moment' do
+      names = Array.new(4) { |run| Array.new(25) { |i| "#{run}-#{i}.avi" } }
+      names.flatten.each { |name| File.write(at(name), name) }
+      profile = Neutraliser::Profiles.get_profile('livingroom')
+      runs = names.map do |mine|
+        fork do
+          decider = Neutraliser::SkipDecider.new(@dir)
+          mine.each { |name| decider.mark_processed(at(name), profile) }
+          exit!(0)
+        end
+      end
+      runs.each { |pid| Process.wait(pid) }
+
+      expect(JSON.parse(File.read(at('.neutraliser'))).size).to eq(100)
     end
 
     it 'treats a sidecar that is JSON of the wrong shape as unreadable, not as a reason to fail' do
