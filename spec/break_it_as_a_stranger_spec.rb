@@ -143,6 +143,19 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
     end
   end
 
+  context 'with what a run says' do
+    it 'names a symlinked folder it did not search' do
+      FileUtils.mkdir_p([at('real'), at('library')])
+      File.write(at('real/film.mkv'), 'x')
+      File.symlink(at('real'), at('library/show'))
+
+      out, = run_cli('--dry-run', at('library'))
+
+      expect(out).to include("not searching a symlinked folder (run neutraliser on it directly): #{at('library/show')}")
+      expect(Neutraliser::VideoFiles.under(at('library/show'))).to eq([at('library/show/film.mkv')])
+    end
+  end
+
   context 'with real media', :real_ffmpeg do
     before { skip 'ffmpeg/ffprobe not available on PATH' unless system('which ffmpeg ffprobe > /dev/null 2>&1') }
 

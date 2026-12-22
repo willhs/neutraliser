@@ -707,6 +707,9 @@ module Neutraliser
       VideoFiles.leftover_temps(dir_path).each do |leftover|
         log "Warning: leftover temp file from an interrupted run (safe to delete if no run is active): #{leftover}"
       end
+      VideoFiles.linked_dirs(dir_path).each do |link|
+        log "Warning: not searching a symlinked folder (run neutraliser on it directly): #{link}"
+      end
 
       VideoFiles.under(dir_path).reject { |file| normalized_copy?(file) }
     end

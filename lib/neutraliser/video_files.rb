@@ -16,6 +16,15 @@ module Neutraliser
       end
     end
 
+    # Folders under dir that are symlinks: `under` doesn't go into them, so --replace never reaches out of
+    # the folder it was given.
+    def self.linked_dirs(dir)
+      Dir.glob('**/*', base: dir).filter_map do |relative|
+        path = File.join(dir, relative)
+        path if File.symlink?(path) && File.directory?(path)
+      end
+    end
+
     # Hidden temp outputs a killed run couldn't clean up (SIGKILL, power loss).
     def self.leftover_temps(dir)
       Dir.glob('**/.*_neutraliser_*', base: dir).filter_map do |relative|
