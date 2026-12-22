@@ -65,6 +65,7 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`research/0011-review-8-9-dec-landings/README.md`](research/0011-review-8-9-dec-landings/README.md) — Sceptical review of `process --verify-level`: right number, fails closed, nothing half-published, fine with `--ladder` and the dialogue anchor; two gaps filed (sides-heavy 7.1 still 13 LU low under dynamic mode by default; a `level_mismatch` is re-encoded every run)
 - [`research/0001-fresh-install-retest-2026-11/README.md`](research/0001-fresh-install-retest-2026-11/README.md) — Fresh-install retest (2026-11-01): source, local gem, GHCR image, and `docker build` routes verified on synthetic clip
 - [`research/0012-break-it-as-a-stranger/research.md`](research/0012-break-it-as-a-stranger/research.md) — Pre-release attack as a stranger: README walk, awkward files, data-loss hunt; 21 ranked findings with pending specs and a repro script; don't announce until the first five are fixed
+- [`research/0013-first-run-time/README.md`](research/0013-first-run-time/README.md): Clone to first result, timed before and after `bin/setup` and clearer first-run messages (2026-12-23).
 
 ## Tasks
 - [`tasks/0001-plex-library-analysis/task.md`](tasks/0001-plex-library-analysis/task.md) — Plex library audio analysis command (complete)

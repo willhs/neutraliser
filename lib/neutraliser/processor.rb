@@ -45,6 +45,8 @@ module Neutraliser
                    base_profile
                  end
       check_target_level!(target_level)
+      raise ArgumentError, "--tolerance is in LU and cannot be negative, not #{tolerance}" if tolerance.negative?
+
       @tolerance = tolerance
       @cache_enabled = cache
       @dry_run = dry_run
@@ -96,7 +98,8 @@ module Neutraliser
         results, aborted = run_files([path])
         RunSummary.build(found: 1, queued: 1, resumed: 0, manifest_path: nil, results: results, aborted: aborted)
       else
-        log "Error: Path '#{path}' does not exist"
+        log "Error: Path '#{path}' does not exist. Check the spelling and quote a name that has spaces; " \
+            'under Docker, give the path as the container sees it (/media/...)'
         exit 1
       end
     end
@@ -219,7 +222,8 @@ module Neutraliser
       @skip_decider = new_skip_decider(dir_path)
 
       if video_files.empty?
-        log "No video files found in '#{dir_path}'"
+        log "No video files found in '#{dir_path}' or its subfolders. It reads #{SUPPORTED_FORMATS.join(' ')}; " \
+            'remux other video types to .mkv first (see "Supported files" in the README)'
         return RunSummary.build(
           found: 0,
           queued: 0,
@@ -292,6 +296,8 @@ module Neutraliser
     def process_file(file_path)
       unless video_file?(file_path)
         log "Skipping '#{file_path}' - not a supported video format (supported: #{SUPPORTED_FORMATS.join(' ')})"
+        hint = VideoFiles.remux_hint(file_path)
+        log "  #{hint}" if hint
         return FileResult.skipped(file_path, :unsupported_format)
       end
 
@@ -633,6 +639,7 @@ module Neutraliser
       log "  Found #{audio_tracks.length} audio tracks, normalizing primary track only" if audio_tracks.length > 1
 
       log log_message
+      log '  Writing the new audio track (video is copied, not re-encoded)'
       FileManager.reserve(output_path, like: original_path)
       codec_decision = yield(output_path)
       log_codec_decision(codec_decision)

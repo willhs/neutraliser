@@ -168,20 +168,17 @@ module Neutraliser
                                         'the same settings and version (otherwise left alone as level_mismatch)'
     option :linear_only, type: :boolean, default: false,
                          desc: 'Deprecated no-op: constant gain is now the default'
-    def process(path)
+    def process(*paths)
       warn 'Warning: --linear-only is now the default and has no effect' if options[:linear_only]
-      # Thor hands an option it doesn't know to `process` as the path.
-      if path.start_with?('-') && !File.exist?(path)
-        raise Thor::Error, "Error: unknown option '#{path}'. `neutraliser help process` lists the options; " \
-                           'the version is `neutraliser version`.'
-      end
-
+      path = the_one_path(paths)
       processor = build_processor
       summary = run_locked(options[:lock_file]) { processor.process(path) }
 
       return unless summary.is_a?(Hash)
 
       RunSummary.cli_lines(summary).each { |line| puts line }
+      # "done=1" above reads as if the file had been levelled.
+      puts 'Dry run: no media was changed. Run again without --dry-run to level.' if options[:dry_run]
       exit EXIT_DISK_ABORT if summary[:aborted]
       exit 1 if summary[:failed].to_i.positive?
     rescue FFmpegNotFoundError => e
@@ -370,6 +367,25 @@ module Neutraliser
     end
 
     private
+
+    # `process` takes exactly one path. Thor hands it an option it doesn't know as
+    # one more, so each way of getting that wrong is answered here in plain words.
+    def the_one_path(paths)
+      unknown = paths.find { |path| path.start_with?('-') && !File.exist?(path) }
+      if unknown
+        raise Thor::Error, "Error: unknown option '#{unknown}'. `neutraliser help process` lists the options; " \
+                           'the version is `neutraliser version`.'
+      end
+      return paths.first if paths.size == 1
+
+      if paths.empty?
+        raise Thor::Error, 'Error: give a video file or a folder, e.g. `neutraliser process --dry-run movie.mkv`. ' \
+                           '`neutraliser help process` lists the options.'
+      end
+
+      raise Thor::Error, "Error: process takes one file or folder, not #{paths.size}. Give the folder that holds " \
+                         'them, or run it once per file. (Quote a name that has spaces.)'
+    end
 
     # nil under --no-dialogue: the files are then read for loudness only.
     def dialogue_anchor

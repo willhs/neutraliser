@@ -38,6 +38,8 @@ module Neutraliser
         return Measurement.already_at_target(profile)
       end
 
+      # Otherwise a film is minutes of silence after "Processing:".
+      Neutraliser.logger.log '  Measuring loudness (reads the whole audio track; a film can take a few minutes)'
       measurement = FFmpegWrapper.measure_loudness(
         source.path,
         target_i: profile[:lufs],

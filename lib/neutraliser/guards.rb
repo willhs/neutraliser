@@ -114,7 +114,8 @@ module Neutraliser
     # the run's one probe of this file.
     def audio_stream(source)
       unless source.readable?
-        message = 'ffprobe could not read this file; it may be corrupt or still being written'
+        message = 'ffprobe could not read this file; it may be corrupt or still being written. ' \
+                  'Check that it plays, then run again'
         return Verdict.failure(:unreadable, message: message, log: ["  Unreadable: #{message}"])
       end
       return PROCEED if source.audio?

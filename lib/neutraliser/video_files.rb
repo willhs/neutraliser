@@ -1,3 +1,5 @@
+require 'shellwords'
+
 module Neutraliser
   # Finding videos under a directory. The directory is passed as glob's base so
   # it is taken literally: "Movies [HD]" is a name, not a pattern.
@@ -5,8 +7,21 @@ module Neutraliser
     EXTENSIONS = %w[.mp4 .mkv .avi .mov .wmv .flv .webm .m4v].freeze
     LEFTOVER_TEMP = /\A\..*_neutraliser_\h{16}(\.[^.]*)?\z/
 
+    # Video that isn't read as it is, but goes into an MKV without re-encoding.
+    REMUXABLE = %w[.ts .m2ts .mts .mpg .mpeg].freeze
+
     def self.video?(path)
       EXTENSIONS.include?(File.extname(path).downcase)
+    end
+
+    # The command that turns such a file into one that is read; nil for any other type.
+    def self.remux_hint(path)
+      extension = File.extname(path)
+      return unless REMUXABLE.include?(extension.downcase)
+
+      # The whole path, so the command works from whichever folder it is pasted in.
+      "Remux it first (no re-encode; subtitles are left behind): ffmpeg -i #{path.shellescape} " \
+        "-map 0:v -map 0:a -c copy #{"#{path.delete_suffix(extension)}.mkv".shellescape}"
     end
 
     def self.under(dir)

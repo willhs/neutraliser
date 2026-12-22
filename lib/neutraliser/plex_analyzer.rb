@@ -69,10 +69,16 @@ module Neutraliser
       end
 
       log '🔍 Testing connection...'
-      response = make_plex_request('/library/sections')
+      begin
+        response = make_plex_request('/library/sections')
+      rescue SystemCallError, SocketError, Timeout::Error => e
+        raise PlexAnalyzerError, "Can't reach Plex at #{@server_url} (#{e.message}). Check it is running there, " \
+                                 'or pass --server-url http://HOST:32400'
+      end
 
       unless response.code == '200'
-        raise PlexAnalyzerError, "Connection failed: HTTP #{response.code} - #{response.message}"
+        hint = response.code == '401' ? '. Check the token (--token, or PLEX_TOKEN in .env)' : ''
+        raise PlexAnalyzerError, "Connection failed: HTTP #{response.code} - #{response.message}#{hint}"
       end
 
       sections_data = JSON.parse(response.body)

@@ -101,11 +101,12 @@ Neutraliser does the one job: make the library level, leave everything else alon
 
 ## Requirements
 
-- **Ruby** 3.2+
-- **FFmpeg** with `ffprobe` on your `PATH`. Works from 4.2 (CI runs 4.2.2 and 7.1); **7.1 or newer** is what detects Atmos / DTS:X, and `--limit-db` needs 5.1 or newer. On anything older than 5.1 the `reference` profile asks `loudnorm` for a loudness range of 20 instead of 50, which only matters with `--allow-dynamic`
-- *(Optional)* a Plex token in `.env` for `analyze-plex`
+Or none of these: [run it with Docker](#run-with-docker).
 
-Check FFmpeg with `ffmpeg -version`. On macOS: `brew install ffmpeg`. On Debian/Ubuntu: `sudo apt install ffmpeg`, though many releases ship older than 7.1, in which case the Docker image is the easy way to get it.
+- **Ruby 3.2+** (`ruby -v`). macOS ships 2.6, which is too old: `brew install ruby`, then `export PATH="$(brew --prefix ruby)/bin:$PATH"` (add that line to `~/.zshrc` to keep it). On Ubuntu 24.04 or Debian 13: `sudo apt install ruby-full ruby-bundler`
+- **A C compiler**, for one gem. macOS: `xcode-select --install`. Debian/Ubuntu: `sudo apt install build-essential`
+- **FFmpeg** with `ffprobe` on your `PATH`. macOS: `brew install ffmpeg`. Debian/Ubuntu: `sudo apt install ffmpeg`. Works from 4.2 (CI runs 4.2.2 and 7.1); **7.1 or newer** is what detects Atmos / DTS:X (many Linux releases ship older, so use Docker there), and `--limit-db` needs 5.1 or newer. On anything older than 5.1 the `reference` profile asks `loudnorm` for a loudness range of 20 instead of 50, which only matters with `--allow-dynamic`
+- *(Optional)* a Plex token in `.env` for `analyze-plex`
 
 ## Installation
 
@@ -114,11 +115,13 @@ Neutraliser is **run from source** for v0.1 — it isn't on RubyGems yet.
 ```bash
 git clone https://github.com/willhs/neutraliser.git
 cd neutraliser
-bundle install
-bundle exec neutraliser --help
+bin/setup
+bundle exec neutraliser process --dry-run /path/to/movie.mkv
 ```
 
-Every example below is written as `neutraliser …`; prefix with `bundle exec` when running from the clone.
+`bin/setup` checks the requirements above, says what is missing, and installs the gems inside the clone (`vendor/bundle`, so no `sudo`; delete the folder to remove everything). The last line is your first result: it measures one file and says what it would do, changing no media. It reads the whole audio track, so allow a few minutes for a film.
+
+Every example below is written as `neutraliser …`. From a clone, type `bundle exec neutraliser …` inside the `neutraliser` folder, with full paths to your files.
 
 <details>
 <summary>Prefer a real <code>neutraliser</code> on your PATH?</summary>
@@ -138,11 +141,16 @@ neutraliser --help
 No Ruby needed. The image bundles Ruby 3.2 and FFmpeg 7.1+ (required for Atmos/DTS:X detection) and is published to GHCR on every push to `main`:
 
 ```bash
-docker run --rm -v /path/to/media:/media ghcr.io/willhs/neutraliser:latest \
-  process --replace --resume /media/movies
+# See what it would do; changes no media
+docker run --rm -v /path/to/movies:/media ghcr.io/willhs/neutraliser:latest \
+  process --dry-run /media
+
+# Then level in place
+docker run --rm -v /path/to/movies:/media ghcr.io/willhs/neutraliser:latest \
+  process --replace --resume /media
 ```
 
-- **Media volume**: mount your library at `/media`; the working directory is `/media`, and sidecars and the `.neutraliser-run-manifest.jsonl` are written next to the files, so the mount must be writable.
+- **Media volume**: mount your library at `/media` and give paths as the container sees them (`/media/...`, not the host path); the working directory is `/media`, and sidecars and the `.neutraliser-run-manifest.jsonl` are written next to the files, so the mount must be writable.
 - **File ownership**: the image runs as root by default, so copies, sidecars and the manifest come out owned by root (`--replace` keeps each file's owner). Add `--user $(id -u):$(id -g)` to write as yourself. Logs then go to stdout only, and each run starts with a harmless `Warning: not keeping a log file (Permission denied @ dir_s_mkdir - /.local)`.
 - **`--resume`**: skips files already completed in the manifest, so a stopped container can be re-run with the same command. `docker stop` stops cleanly: the original stays as it was and the temp output is removed.
 - **Timeouts**: pass `-e NEUTRALISER_ANALYSIS_TIMEOUT=3600` (also `NEUTRALISER_NORMALIZATION_TIMEOUT`, `NEUTRALISER_QUICK_TIMEOUT`, `NEUTRALISER_PROBE_TIMEOUT`, in seconds) for slow storage such as NAS disks.
@@ -151,6 +159,8 @@ docker run --rm -v /path/to/media:/media ghcr.io/willhs/neutraliser:latest \
 A RubyGems release (and possibly a Homebrew tap) will follow once v0.1 has had some real-world mileage — see [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick start
+
+**Supported files:** `.mkv`, `.mp4`, `.m4v`, `.mov`, `.avi`, `.wmv`, `.flv`, `.webm`. Anything else is left alone; a directory run doesn't mention it. A `.ts`, `.m2ts` or `.mpg` recording can be remuxed first without re-encoding: `ffmpeg -i show.ts -map 0:v -map 0:a -c copy show.mkv` (subtitles are left behind).
 
 ```bash
 # See what a file's loudness actually is — changes no media
@@ -465,6 +475,8 @@ bundle install
 bundle exec rspec
 bundle exec rubocop
 ```
+
+Don't use `bin/setup` here: it leaves the test and lint gems out. If you already ran it, `bundle config unset without && bundle install` brings them in.
 
 Architecture, design decisions, and benchmarks live in [`docs/`](docs/index.md) — start with [docs/design/architecture.md](docs/design/architecture.md).
 

@@ -23,7 +23,7 @@ Gem::Specification.new do |spec|
   # Keeping Ruby 2.7 compatibility would force known-vulnerable runtime gems.
   spec.required_ruby_version = '>= 3.2.0'
 
-  spec.files = Dir['lib/**/*', 'bin/*', 'README.md', 'CHANGELOG.md', 'LICENSE']
+  spec.files = Dir['lib/**/*', 'bin/neutraliser', 'README.md', 'CHANGELOG.md', 'LICENSE']
   spec.bindir        = 'bin'
   spec.executables   = ['neutraliser']
   spec.require_paths = ['lib']

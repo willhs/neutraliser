@@ -1,0 +1,37 @@
+#!/bin/sh
+# Installs what neutraliser needs to run from this clone, and says in plain words what is missing.
+# Plain sh, because the Ruby may be missing or too old. Safe to run again.
+set -eu
+cd "$(dirname "$0")/.."
+
+fail() {
+  printf 'Error: %s\n' "$1" >&2
+  exit 1
+}
+
+get_ruby='On macOS: brew install ruby, then export PATH="$(brew --prefix ruby)/bin:$PATH" (add that line to ~/.zshrc to keep it).
+On Debian/Ubuntu: sudo apt install ruby-full ruby-bundler build-essential (Ubuntu 24.04 or Debian 13 and newer).
+Or skip Ruby: the Docker image needs none (see "Run with Docker" in README.md).'
+
+command -v ruby >/dev/null 2>&1 || fail "ruby not found. Neutraliser needs Ruby 3.2 or newer.
+$get_ruby"
+
+ruby -e 'exit((RUBY_VERSION.split(".").map(&:to_i) <=> [3, 2]) >= 0)' ||
+  fail "Neutraliser needs Ruby 3.2 or newer, but $(command -v ruby) is $(ruby -e 'print RUBY_VERSION').
+$get_ruby"
+
+command -v bundle >/dev/null 2>&1 ||
+  fail 'bundle not found. Install Bundler: gem install bundler (on Debian/Ubuntu: sudo apt install ruby-bundler).'
+
+for tool in ffmpeg ffprobe; do
+  command -v "$tool" >/dev/null 2>&1 ||
+    fail "$tool not found. Install FFmpeg (brew install ffmpeg, or sudo apt install ffmpeg), then run bin/setup again."
+done
+
+# Gems go inside the clone, so no sudo is needed. Test and lint gems are only for development.
+bundle config set --local path vendor/bundle
+bundle config set --local without development:test
+bundle install || fail 'bundle install failed (see above). If it could not build a native extension, a C compiler or
+the Ruby headers are missing. On macOS: xcode-select --install. On Debian/Ubuntu: sudo apt install build-essential ruby-dev'
+
+printf '\nReady. Try it on one file; this changes no media:\n  bundle exec neutraliser process --dry-run /path/to/movie.mkv\n'

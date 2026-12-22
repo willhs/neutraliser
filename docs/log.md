@@ -1,3 +1,10 @@
+## [2026-12-23] update | First run: `bin/setup`, and messages that say what to do
+
+Timed clone to first result before and after (research 0013). Plain `bundle install` failed on a
+stock Ubuntu 24.04 and pointed the wrong way on macOS's own Ruby; the README now runs `bin/setup`,
+which checks the requirements and installs inside the clone. Mistyped options, several paths,
+unsupported recordings, missing paths and Plex connection errors now say what to do.
+
 ## [2026-12-23] fix | The bugs found by breaking the release as a stranger
 
 Fixed findings 1 to 19 of [research 0012](research/0012-break-it-as-a-stranger/research.md) and part of 21, one commit each, losses first. The pattern behind the worst ones: the output check compared stream counts and codecs but not the other things a remux can drop (Dolby Vision, the cover-art flag), and files the tool writes beside the film (the copy, the sidecar, the lock file) were assumed to be its own. It now checks both, and re-checks the source just before the rename. New reasons: `channel_change` (skipped) and `output_exists` (failed).

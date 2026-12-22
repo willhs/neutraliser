@@ -1,5 +1,17 @@
 #!/usr/bin/env ruby
 
-require_relative '../lib/neutraliser'
+# Checked before anything loads: on an older Ruby (macOS ships 2.6) the first
+# failure would otherwise be a stack trace about a missing gem.
+if (RUBY_VERSION.split('.').map(&:to_i) <=> [3, 2]).negative?
+  abort "Error: neutraliser needs Ruby 3.2 or newer, and this is #{RUBY_VERSION}. " \
+        'See "Requirements" in the README for how to get one, or use the Docker image.'
+end
+
+begin
+  require_relative '../lib/neutraliser'
+rescue LoadError => e
+  abort "Error: #{e.message}. The gems aren't loaded: run `bin/setup` in the neutraliser folder once, " \
+        'then `bundle exec neutraliser ...` from that folder.'
+end
 
 Neutraliser::CLI.start(ARGV)

@@ -1,5 +1,7 @@
 .git
 .env
+.bundle
+vendor
 .claude
 .gent
 coverage

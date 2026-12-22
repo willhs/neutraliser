@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`bin/setup`: one command from a clone to a working install.** It says what is missing (Ruby 3.2+, FFmpeg, a compiler) and how to get it, then installs only the gems needed to run, inside the clone, so it needs no `sudo`. Plain `bundle install` failed with a permission error on a stock Ubuntu 24.04, and on macOS's own Ruby with a message that pointed the wrong way.
+- A run says when it starts measuring and writing, instead of going quiet for minutes on a film, and a `--dry-run` ends by saying nothing was changed.
+- Messages for first mistakes now say what to do: a mistyped option or several paths given to `process`, a folder with no supported videos, a `.ts` / `.m2ts` / `.mpg` file (with the remux command), an unreachable or unauthorised Plex server, and `bin/neutraliser` on an old Ruby or without its gems. A negative `--tolerance` is refused.
 - **`process --verify-level`: check where each output landed before publishing it.** The temp output's levelled track is read with ebur128 (not the loudnorm filter the gain is decided with) before it replaces anything; a file more than 2 LU from where the plan said it would land (the target, less any peak-cap shortfall) fails with the new reason `level_mismatch` and the original is untouched. The reading is kept in the `.neutraliser` sidecar (`landed`), so `report` places limited, compressed and dynamic files without `--measure`. Off by default. Put back for one test each, the two 7.1 levelling bugs (six-channel metering, the dynamic-mode offset) are caught; on generated clips it also catches a 7.1 whose side channels carry the loudness landing 13 LU under target under `--allow-dynamic`, still unfixed.
 
 ### Fixed
