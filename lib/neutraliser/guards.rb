@@ -56,9 +56,19 @@ module Neutraliser
       @write_blockers = {}
     end
 
-    def before_staging(file_path, source)
-      first_stop(-> { writable(file_path) }, -> { disk_space(file_path) },
+    # copy_path: the name a copy-mode run will write to; nil under --replace.
+    def before_staging(file_path, source, copy_path: nil)
+      first_stop(-> { writable(file_path) }, -> { copy_name(copy_path) }, -> { disk_space(file_path) },
                  -> { audio_stream(source) }, -> { subtitles(source) })
+    end
+
+    # The finished output is renamed onto the copy's name, so whatever is there is lost. Only an earlier
+    # run's own copy may be: anything else (the user's own film_normalized.mkv) fails the file.
+    def copy_name(copy_path)
+      return PROCEED unless copy_path && File.exist?(copy_path) && !SkipDecider.made?(copy_path)
+
+      message = OutputExistsError.new(copy_path).message
+      Verdict.failure(:output_exists, message: message, log: ["  Not overwritten: #{message}"])
     end
 
     # Recorded by the caller as left alone, never as done: a later

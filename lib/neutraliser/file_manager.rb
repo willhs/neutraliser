@@ -15,6 +15,13 @@ module Neutraliser
   # an *arr upgrade). Publishing would throw those bytes away, so we don't.
   class SourceChangedError < StandardError; end
 
+  # Something neutraliser didn't write already has the name the copy would take.
+  class OutputExistsError < StandardError
+    def initialize(path)
+      super("#{path} already exists and neutraliser didn't make it; move or rename it, then run again")
+    end
+  end
+
   class FileManager
     # A single rename(2) is atomic on POSIX filesystems: it either fully
     # succeeds (target_path now holds source_path's content) or fully fails

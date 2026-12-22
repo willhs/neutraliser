@@ -144,11 +144,25 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       film = clip('film.mkv')
       theirs = clip('film_normalized.mkv', seconds: 2)
       before = File.binread(theirs)
-      out, = run_cli(film)
-      expect(out).to include('Processing:')
+      out, status = run_cli(film)
 
-      pending 'research 0012 finding 2: copy mode renames over any film_normalized.mkv, whoever made it'
       expect(File.binread(theirs) == before).to be(true)
+      expect(out).to include("neutraliser didn't make it")
+      expect(status).to eq(1), out
+    end
+
+    # AVI takes no stamp, so the sidecar is what says the copy is ours.
+    it 'still replaces its own unstamped copy, and keeps one that only the sidecar ever vouched for' do
+      film = clip('film.avi', video: %w[-c:v mpeg4], audio: %w[-c:a libmp3lame])
+      run_cli(film)
+      expect(Neutraliser::Source.new(at('film_normalized.avi')).stamp).to be_nil
+      expect(File).to exist(at('film_normalized.avi'))
+      out, = run_cli('--target-level', '-18', film)
+      expect(out).to include('Saved:')
+
+      File.delete(at('.neutraliser'))
+      out, = run_cli('--target-level', '-24', film)
+      expect(out).to include("neutraliser didn't make it")
     end
 
     it 'does not discard a file swapped in while --local-stage copies the output back' do

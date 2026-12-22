@@ -87,6 +87,7 @@ A failed entry's `message` is one line: what failed plus the last stderr line th
 | `output_verification_failed` | The output looked corrupt, or its duration (±1 s), stream or chapter counts, or the primary track's channels differ from the source (a 7.1 track through a 5.1-only encoder ends up here); the original is untouched | investigate |
 | `level_mismatch` | `--verify-level` read the output back with ebur128 and it landed more than 2 LU from where the plan said (target, less any peak-cap shortfall); the original is untouched. The message gives the landing and the gap | investigate: a levelling bug, or a limiter on a file whose peaks carry its loudness. Remembered in the sidecar: the next run with the same settings and version skips the file as `level_mismatch` (`--retry-level-mismatch` to try it anyway) |
 | `source_changed` | The file changed while it was being processed, such as a copy still arriving; it was left as it is | yes, once it has finished changing |
+| `output_exists` | Copy mode: a file neutraliser didn't write already has the `_normalized` name (no stamp, no sidecar record of a levelled file); it is left as it is | after moving or renaming that file |
 | `unreadable` | ffprobe could not read the file | after checking the file |
 | `ffmpeg_error` | Any other ffmpeg/ffprobe failure | investigate |
 | `file_manager_error`, `processing_error`, `invalid_result` | Failures outside ffmpeg | investigate |

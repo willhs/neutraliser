@@ -295,7 +295,8 @@ module Neutraliser
       log "Processing: #{file_path}"
       @source_fingerprint = FileManager.fingerprint(file_path)
 
-      stopped = stopped_by(file_path, guards.before_staging(file_path, source))
+      copy_path = generate_output_path(file_path) unless @replace
+      stopped = stopped_by(file_path, guards.before_staging(file_path, source, copy_path: copy_path))
       return stopped if stopped
 
       @stager.with_working_copy(file_path) do |working_path|
@@ -671,6 +672,9 @@ module Neutraliser
     def commit_output(original_path, output_path)
       assert_source_unchanged(original_path)
       destination = @replace ? original_path : generate_output_path(original_path)
+      # Asked again here: the name may have been taken during the encode.
+      raise OutputExistsError, destination if !@replace && File.exist?(destination) && !SkipDecider.made?(destination)
+
       @stager.commit(output_path, destination, replace: @replace)
       log @replace ? "  Replaced: #{original_path}" : "  Saved: #{destination}"
     end

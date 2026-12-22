@@ -187,6 +187,21 @@ module Neutraliser
       LevelCheck.from_entry(entry) if entry
     end
 
+    # Did a run write the file at this path, as it is now? Its own stamp says so, or (AVI and tagged MP4
+    # copies hold none) a sidecar record of a levelled file. A record of a file that was only looked at
+    # (left alone, or close enough, which carries a tolerance) does not count.
+    def self.made?(file_path)
+      return false unless File.exist?(file_path)
+
+      !!(Source.new(file_path).stamp || nearest(file_path, {}, :levelled_entry))
+    end
+
+    # The entry of a file a run levelled, if it still matches.
+    def levelled_entry(file_path)
+      entry = current_entry(file_path)
+      entry if entry && entry['profile'] && !entry['tolerance']
+    end
+
     def self.left_record_for(file_path, deciders = {}) = nearest(file_path, deciders, :left_record)
 
     def self.landed_record_for(file_path, deciders = {}) = nearest(file_path, deciders, :landed_record)
