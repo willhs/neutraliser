@@ -160,7 +160,7 @@ module Neutraliser
     # layout is the AudioLayout the output was planned with.
     def self.output_mismatch(source, output, layout:)
       if source.duration && output.duration && (source.duration - output.duration).abs >= DURATION_TOLERANCE_S
-        return "output is #{output.duration.round(1)}s long, source is #{source.duration.round(1)}s"
+        return "output is #{output.duration.round(1)}s long, source is #{source.duration.round(1)}s#{late_start(source)}"
       end
 
       output_tracks = output.audio_tracks
@@ -170,6 +170,16 @@ module Neutraliser
 
       lost_streams(source, output) || lost_video_data(source, output) || channel_change(source, output, layout)
     end
+
+    # Matroska counts the duration of a file whose timestamps start late from zero, so the rewrite (which
+    # starts at zero) looks short by that much. The check stays; this says why and what fixes it.
+    def self.late_start(source)
+      return '' if source.start_time < DURATION_TOLERANCE_S
+
+      ". Its timestamps start at #{source.start_time.round(1)}s instead of zero: remux it first " \
+        '(ffmpeg -i IN.mkv -map 0 -c copy OUT.mkv), then run this on the result'
+    end
+    private_class_method :late_start
 
     def self.lost_video_data(source, output)
       return 'output turned the cover art into a video track' if output.covers.length < source.covers.length

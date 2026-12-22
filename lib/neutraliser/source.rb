@@ -32,7 +32,7 @@ module Neutraliser
 
     # Everything one probe yields. Immutable, so a staged copy of the file can share it.
     Facts = Data.define(:audio_tracks, :stream_counts, :duration, :format_name, :container_tags,
-                        :covers, :unsupported_subtitles, :dolby_vision_streams)
+                        :covers, :unsupported_subtitles, :dolby_vision_streams, :start_time)
 
     attr_reader :path
 
@@ -85,6 +85,9 @@ module Neutraliser
     # Seconds, or nil when the container reports none (a truncated file).
     def duration = facts.duration
 
+    # Seconds into the timeline the first packet is stamped; 0 for most files.
+    def start_time = facts.start_time
+
     # True when the bytes are MP4-family whatever the name says (a release can be MP4 named .mkv).
     def mp4_family? = facts.format_name.to_s.include?('mp4')
 
@@ -124,7 +127,8 @@ module Neutraliser
         container_tags: data.dig('format', 'tags') || {},
         covers: covers_of(streams),
         unsupported_subtitles: unsupported_subtitles_of(streams, stderr),
-        dolby_vision_streams: streams.count { |stream| dolby_vision?(stream) }
+        dolby_vision_streams: streams.count { |stream| dolby_vision?(stream) },
+        start_time: data.dig('format', 'start_time').to_f
       )
     rescue JSON::ParserError => e
       raise FFmpegError.new("ffprobe output could not be read (#{e.message.lines.first&.strip})", stderr: stderr)

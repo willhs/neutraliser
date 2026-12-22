@@ -366,6 +366,15 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       expect(probe(film, 'stream=bits_per_raw_sample', '-select_streams', 'a:0').first.to_i).to eq(24)
     end
 
+    it 'says why a file whose timestamps start late fails the check, and keeps it' do
+      ffmpeg!('-copyts', '-itsoffset', '30', '-i', clip('zero.mkv'), '-c', 'copy', '-avoid_negative_ts', 'disabled', at('late.mkv'))
+      before = File.binread(at('late.mkv'))
+      out, = run_cli('--replace', at('late.mkv'))
+
+      expect(out).to match(/timestamps start at 30\.0s instead of zero: remux it first/)
+      expect(File.binread(at('late.mkv'))).to eq(before)
+    end
+
     it 'keeps a private original private, in the output being written and in the copy' do
       film = clip('film.mkv')
       File.chmod(0o600, film)
