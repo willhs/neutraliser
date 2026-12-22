@@ -69,9 +69,9 @@ module Neutraliser
   # to 5.1). An encoder is set up once, from the opening, so ffmpeg mixes the rest down to fit and
   # exits 0. Not an ffmpeg failure: the file is left alone.
   class ChannelChangeError < StandardError
-    def initialize(from, to)
-      super("the audio track changes from #{from} to #{to || 'more'} channels partway through, " \
-            "and re-encoding would mix it all down to #{from}")
+    def initialize(opening, later)
+      super("the audio track changes from #{opening} to #{later || 'more'} channels partway through, " \
+            "and re-encoding would mix it all down to #{opening}")
     end
   end
 

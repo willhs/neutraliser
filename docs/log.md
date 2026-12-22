@@ -1,3 +1,9 @@
+## [2026-12-23] fix | The bugs found by breaking the release as a stranger
+
+Fixed findings 1 to 19 of [research 0012](research/0012-break-it-as-a-stranger/research.md) and part of 21, one commit each, losses first. The pattern behind the worst ones: the output check compared stream counts and codecs but not the other things a remux can drop (Dolby Vision, the cover-art flag), and files the tool writes beside the film (the copy, the sidecar, the lock file) were assumed to be its own. It now checks both, and re-checks the source just before the rename. New reasons: `channel_change` (skipped) and `output_exists` (failed).
+
+Left for Will: finding 20, the option and exit-code parts of 21, following symlinked folders, and the README gaps. Nothing was tried on ffmpeg older than 7.1.1, and channel-change detection depends on a 7.1 log line.
+
 ## [2026-12-23] research | Tried to break it as a stranger: 21 findings, don't announce until five are fixed
 
 Fresh clone, README walk and attacks on generated files (docs/research/0012-break-it-as-a-stranger). Every README command tried worked, and no kill, full disk or double run lost an original. Found: `--replace` strips Dolby Vision from MP4; copy mode overwrites a `_normalized` file it didn't make; the demo scripts wipe `--work-dir`; `--lock-file` empties the file it names; `--local-stage` can overwrite a newer file; and 16 smaller ones. Findings 1 to 14 are pending specs in `spec/break_it_as_a_stranger_spec.rb`; the rest are in `repro.sh`. No fixes here.

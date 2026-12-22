@@ -8,6 +8,8 @@ module Neutraliser
     attr_reader :profile
 
     NORMALIZED_SUFFIX = '_normalized'.freeze
+    # loudnorm takes no other target, and says only "Result too large" when given one.
+    TARGET_LEVELS = (-70.0..-5.0)
     FAST_REQUIRES_DYNAMIC_MESSAGE = '--fast is single-pass loudnorm and always compresses dynamics; ' \
                                     'add --allow-dynamic (or use the night profile) to accept that'.freeze
     LIMIT_NEEDS_CONSTANT_GAIN_MESSAGE = '--limit-db adds a peak limiter to constant gain; ' \
@@ -104,9 +106,6 @@ module Neutraliser
     end
 
     private
-
-    # loudnorm takes no other target, and says only "Result too large" when given one.
-    TARGET_LEVELS = (-70.0..-5.0)
 
     def check_target_level!(level)
       return if level.nil? || TARGET_LEVELS.cover?(level.to_f)

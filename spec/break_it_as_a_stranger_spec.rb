@@ -2,12 +2,11 @@ require 'spec_helper'
 require 'fileutils'
 require 'open3'
 require 'stringio'
+require 'timeout'
 require_relative 'support/dolby_vision_box'
 
-# Bugs found by trying to break the tool as a stranger would (docs/research/0012-break-it-as-a-stranger).
-# Each example states the behaviour we want and is expected to fail today. The setup and its checks come
-# before the `pending` line, so an example can only be pending for the bug it names; when a fix makes one
-# pass, RSpec reports it as fixed and the `pending` line comes out.
+# Regressions for the bugs found by trying to break the tool as a stranger would
+# (docs/research/0012-break-it-as-a-stranger), and for what fixing them could have broken.
 RSpec.describe 'Breaking it as a stranger would (research 0012)' do
   around do |example|
     Dir.mktmpdir do |dir|
@@ -115,6 +114,20 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       later = Neutraliser::SkipDecider.new(@dir)
       expect(later.current_entry(at('b.avi'))).to include('profile' => 'livingroom')
       expect(later.current_entry(at('a.avi'))).to include('profile' => 'livingroom')
+    end
+
+    # `flock /media/tv neutraliser process /media/tv` holds the very lock a sidecar write asks for.
+    it 'still writes the sidecar, without hanging, when something else holds the folder lock' do
+      stub_const('Neutraliser::SkipDecider::LOCK_WAIT_S', 0.1)
+      File.write(at('a.avi'), 'x')
+      profile = Neutraliser::Profiles.get_profile('livingroom')
+
+      File.open(@dir) do |held|
+        held.flock(File::LOCK_EX)
+        Timeout.timeout(5) { Neutraliser::SkipDecider.new(@dir).mark_processed(at('a.avi'), profile) }
+      end
+
+      expect(Neutraliser::SkipDecider.new(@dir).current_entry(at('a.avi'))).to include('profile' => 'livingroom')
     end
 
     it 'keeps every record when runs write one folder\'s sidecar at the same moment' do

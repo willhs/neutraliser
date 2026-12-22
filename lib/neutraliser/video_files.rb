@@ -19,9 +19,10 @@ module Neutraliser
     # Folders under dir that are symlinks: `under` doesn't go into them, so --replace never reaches out of
     # the folder it was given.
     def self.linked_dirs(dir)
-      Dir.glob('**/*', base: dir).filter_map do |relative|
-        path = File.join(dir, relative)
-        path if File.symlink?(path) && File.directory?(path)
+      # The trailing slash matches folders only, so a big library costs no lstat per file.
+      Dir.glob('**/*/', base: dir).filter_map do |relative|
+        path = File.join(dir, relative.chomp('/'))
+        path if File.symlink?(path)
       end
     end
 

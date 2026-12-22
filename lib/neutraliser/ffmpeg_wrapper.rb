@@ -392,8 +392,8 @@ module Neutraliser
       # filter's default linear setting.
       stamp = build_stamp(profile, Mode::DYNAMIC, codec_decision, gain: nil, measured: nil, prior: source.stamp&.history)
       ffmpeg_output = with_cover_files(source, output_container(source, output_path)) do |covers|
-        remux = remux_plan(source, output_path, loudnorm_filter, codec_decision, stamp, keep_original: keep_original,
-                                                                                         covers: covers)
+        remux = remux_plan(source, output_path, loudnorm_filter, codec_decision, stamp,
+                           keep_original: keep_original, covers: covers)
         execute_with_progress(remux.argv)
       end
       assert_channels_hold(ffmpeg_output, primary_track[:channels])

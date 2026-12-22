@@ -30,6 +30,9 @@ module Neutraliser
     # being silently scaled. This is the ONE place that margin is applied.
     QUICK_SAMPLE_SAFETY_MARGIN_LU = 0.2
 
+    # How long a sidecar write waits for the folder lock before going ahead without it.
+    LOCK_WAIT_S = 5
+
     # tolerance is this run's --tolerance: a file recorded as "close enough" under
     # a looser one gets looked at again.
     #
@@ -368,9 +371,18 @@ module Neutraliser
 
     # flock on the folder itself, so no extra file appears in a media library. A file system that can't
     # lock a folder (some network shares) is written without one.
+    #
+    # The wait is bounded, and given up on for the rest of the run: a write holds the lock for
+    # milliseconds, so anything longer is someone else's (`flock /media/tv neutraliser ...`), and waiting
+    # on the parent's own lock would never end.
     def lock_folder
       folder = File.open(File.dirname(@path))
-      folder.flock(File::LOCK_EX)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + (@lock_given_up ? 0 : LOCK_WAIT_S)
+      until folder.flock(File::LOCK_EX | File::LOCK_NB)
+        break @lock_given_up = true if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.01
+      end
       folder
     rescue SystemCallError
       folder&.close

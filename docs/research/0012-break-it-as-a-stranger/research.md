@@ -33,6 +33,22 @@ bundle exec rspec spec/break_it_as_a_stranger_spec.rb                 # about 10
 bash docs/research/0012-break-it-as-a-stranger/repro.sh               # findings 15 to 21, about 15 s
 ```
 
+## Afterwards: fixed the same day
+
+The verdict above and the commands' "expected to fail today" describe commit 34b0b26, before the fixes.
+
+- **Fixed:** 1 to 19. Each has a passing spec in `spec/break_it_as_a_stranger_spec.rb`. For 15 the run
+  now names the symlinked folders (it still doesn't follow them). For 17 the file still fails the check,
+  and the message now says why and how to fix the file.
+- **Fixed in part:** 21. `--version` and `--target-level 18` answer in plain words.
+- **Open, each a choice about behaviour or options:** 20; a `--version` command; `process` taking
+  several paths; the exit code of `process c.ts`; following symlinked folders.
+- **Open, README wording:** everything under "Missing or unclear".
+- **Not repaired:** files an earlier run already changed (cover turned into video, AVI drift, lost
+  Dolby Vision).
+- **Not tried on ffmpeg older than 7.1:** finding 6's detection reads a line in ffmpeg 7.1's log, so
+  older releases may still flatten such a track.
+
 ## Findings, worst first
 
 ### High: loses or damages the user's files
