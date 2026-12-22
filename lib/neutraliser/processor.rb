@@ -364,7 +364,7 @@ module Neutraliser
       return false if @replace
 
       copy = generate_output_path(file_path)
-      File.exist?(copy) && @skip_decider.already_processed?(copy, @profile)
+      File.exist?(copy) && !SkipDecider.outdated_copy?(copy, file_path) && @skip_decider.already_processed?(copy, @profile)
     end
 
     # The sidecar says "nothing more to do here", so it only hears a verdict that
@@ -386,7 +386,8 @@ module Neutraliser
 
       case result.reason
       when :normalized
-        @skip_decider.mark_processed(@replace ? file_path : generate_output_path(file_path), @profile, landed: result.landed)
+        written = @replace ? file_path : generate_output_path(file_path)
+        @skip_decider.mark_processed(written, @profile, landed: result.landed, made_from: (@source_fingerprint unless @replace))
       when :within_tolerance
         @skip_decider.mark_processed(file_path, @profile, tolerance: @tolerance, left: result.left)
       when :level_mismatch

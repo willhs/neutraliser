@@ -105,13 +105,18 @@ module Neutraliser
     #
     # landed: the LevelCheck --verify-level read from the output before publishing it, kept so `report`
     # can place a limited, compressed or dynamic file without reading it again.
-    def mark_processed(file_path, profile, tolerance: nil, recipe: @recipe, left: nil, imported: nil, landed: nil)
+    #
+    # made_from: for a copy-mode output, the FileManager.fingerprint of the original it was made from
+    # (#outdated_copy?). Kept when the entry is rewritten for the same file.
+    def mark_processed(file_path, profile, tolerance: nil, recipe: @recipe, left: nil, imported: nil, landed: nil, made_from: nil)
       entry = {
         'size' => File.size(file_path),
         'mtime' => File.mtime(file_path).to_i,
         'profile' => profile[:name],
         'processed_at' => Time.now.utc.iso8601
       }
+      from = made_from ? identity(*made_from) : current_entry(file_path)&.dig('from')
+      entry['from'] = from if from
       entry['recipe'] = recipe if recipe
       entry['tolerance'] = tolerance if tolerance
       entry['left'] = left.to_h_for_entry if left
@@ -196,6 +201,19 @@ module Neutraliser
       !!(Source.new(file_path).stamp || nearest(file_path, {}, :levelled_entry))
     end
 
+    # Was this copy made from another version of the original than the one there now (an upgrade under the
+    # same name)? A copy with no record of its original (made before this was kept, or its sidecar lost)
+    # is taken as current.
+    def self.outdated_copy?(copy_path, original_path)
+      entry = nearest(copy_path, {}, :copy_entry)
+      !!entry && entry['from'] != [File.size(original_path), File.mtime(original_path).to_i]
+    end
+
+    def copy_entry(file_path)
+      entry = current_entry(file_path)
+      entry if entry && entry['from']
+    end
+
     # The entry of a file a run levelled, if it still matches.
     def levelled_entry(file_path)
       entry = current_entry(file_path)
@@ -225,6 +243,9 @@ module Neutraliser
     end
 
     private
+
+    # A file's size and whole-second mtime, as a sidecar entry holds them.
+    def identity(size, mtime) = [size, mtime.to_i]
 
     # The run's own sidecar first, then (when the run started above the file's
     # folder) the sidecar in the file's own folder, where `import-manifest`

@@ -275,8 +275,9 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       clip('film.mkv', seconds: 8)
       run_cli(film)
 
-      pending 'research 0012 finding 9: any finished copy counts, whichever version of the film it came from'
       expect(duration(at('film_normalized.mkv'))).to be_within(0.5).of(8)
+      out, = run_cli(film)
+      expect(out).to include('Already processed')
     end
 
     # Milliseconds from the first video frame to the start of a tone that begins at 1 s.
