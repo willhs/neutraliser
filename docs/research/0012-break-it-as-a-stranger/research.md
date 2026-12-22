@@ -7,7 +7,7 @@ scope:
   - "Generated tones, noise and test patterns only"
 non_goals:
   - "No fix: fixes are a separate task"
-  - "No real media, no Docker run, no ffmpeg older than 7.1.1"
+  - "No real media; the findings were not hunted on ffmpeg older than 7.1.1"
 tags: ["research", "review", "release", "data-loss"]
 related:
   - "docs/research/pre-release-review-2026-11.md"
@@ -64,7 +64,7 @@ bash docs/research/0012-break-it-as-a-stranger/repro.sh               # findings
 | 13 | A `.neutraliser` file that is valid JSON of the wrong shape (`[]`, `null`) fails every file in the folder with a Ruby error. |
 | 14 | Names over 225 bytes (75 or so Chinese or Japanese characters) fail with "File name too long", after a full measure. The original is safe. |
 | 15 | A folder reached through a symlink isn't searched: "No video files found", exit 0. |
-| 16 | A killed `--local-stage` run leaves the staged film and its unfinished output in the temp folder. The next run doesn't mention them; the README says it lists leftovers. |
+| 16 | A killed `--local-stage` run leaves the staged film and its unfinished output in the temp folder. The next run doesn't mention them: it only looks for leftovers in the media folder. |
 | 17 | A file whose timestamps don't start at zero always fails the check, after a full encode. The original is safe. |
 | 18 | A `0600` original gets a `0644` copy. The temp file is `0644` during `--replace` too. |
 | 19 | An MP4 made for web playback (`faststart`) loses that: its index moves to the end of the file. |
@@ -76,6 +76,15 @@ bash docs/research/0012-break-it-as-a-stranger/repro.sh               # findings
 Fresh clone, clean `HOME` and gem folder. **Every command tried worked as written:** clone,
 `bundle install`, `--help`, the quick start, the profiles and report commands, `cache`, building and installing the
 gem, both demos, `rspec` (873 examples, 0 failures, 2 pending) and `rubocop`.
+
+**The Docker steps worked too** (added in review, on generated clips): the published image ran the
+README command and resumed on a second run, `--user` and the timeout variable behaved as described,
+`docker stop` mid-encode left the original byte-identical with no temp file, and `docker build` from a
+fresh clone succeeded.
+
+**Also checked in review:** the new specs on Linux with CI's own static builds give 15 pending and no
+failures on both 4.2.2 and 7.1. In the published image (ffmpeg 7.1.5) a plain stream copy of the test
+MP4 drops the Dolby Vision box, and `-strict unofficial` keeps it (finding 1).
 
 Missing or unclear:
 
@@ -106,10 +115,8 @@ Missing or unclear:
 
 ## What we don't know
 
-- **Docker was not run.** Docker wasn't running on this machine. The published image answers an
-  anonymous request (HTTP 200), and that is all that was checked.
 - **Older ffmpeg.** Specs for 1, 6, 7, 11 and 12 skip below 7.1, because ffmpeg's own behaviour differs
-  by release and only 7.1.1 was tried.
+  by release, so whether those five happen on 4.2 is unknown.
 - **Real Dolby Vision.** The test file has a hand-made configuration box and no Dolby Vision frames.
   How a player shows the stripped file is inferred.
 - **Power cut.** Still no `fsync` before the rename **[read]**, as the November review noted. A crash of
