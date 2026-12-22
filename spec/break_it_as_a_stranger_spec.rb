@@ -263,8 +263,9 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       expect(Neutraliser::Source.new(film).stamp).to be_nil
       run_cli('--replace', '--resume', @dir)
 
-      pending 'research 0012 finding 8: the run manifest records no size or mtime, so the new file counts as finished'
       expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+      out, = run_cli('--replace', '--resume', @dir)
+      expect(out).to include('skipping 1 completed file(s)')
     end
 
     it 'makes a new copy when the original has been replaced since the last one' do

@@ -34,7 +34,8 @@ module Neutraliser
 
       entries = load_entries
       pending_files = video_files.reject do |file_path|
-        terminal?(entries[File.expand_path(file_path).scrub])
+        entry = entries[File.expand_path(file_path).scrub]
+        terminal?(entry) && same_file?(entry, file_path)
       end
       [pending_files, video_files.length - pending_files.length]
     end
@@ -53,13 +54,30 @@ module Neutraliser
         status: result.status.to_s,
         reason: result.reason,
         message: result.message,
-        normalization_type: result.mode&.label
+        normalization_type: result.mode&.label,
+        stat: stat(result.file)
       )
     end
 
     private
 
-    def append(file:, status:, reason: nil, message: nil, normalization_type: nil)
+    # The file as the outcome left it: --resume takes the outcome as the last word only on that file.
+    def stat(file)
+      File.stat(file)
+    rescue SystemCallError
+      nil
+    end
+
+    # An upgrade or a fresh download under the same name is a new file. Entries written before size and
+    # mtime were recorded have neither, and are trusted as they were.
+    def same_file?(entry, file_path)
+      return true unless entry['size']
+
+      now = stat(file_path)
+      !now.nil? && now.size == entry['size'] && now.mtime.to_i == entry['mtime']
+    end
+
+    def append(file:, status:, reason: nil, message: nil, normalization_type: nil, stat: nil)
       entry = {
         timestamp: Time.now.utc.iso8601,
         file: File.expand_path(file).scrub,
@@ -71,6 +89,7 @@ module Neutraliser
       entry[:reason] = reason.to_s if reason
       entry[:message] = message.scrub if message && !message.empty?
       entry[:normalization_type] = normalization_type if normalization_type
+      entry.merge!(size: stat.size, mtime: stat.mtime.to_i) if stat
 
       File.open(@path, 'a') { |manifest| manifest.puts(JSON.generate(entry)) }
     rescue StandardError => e
