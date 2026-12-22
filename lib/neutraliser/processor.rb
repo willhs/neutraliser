@@ -42,6 +42,7 @@ module Neutraliser
                  else
                    base_profile
                  end
+      check_target_level!(target_level)
       @tolerance = tolerance
       @cache_enabled = cache
       @dry_run = dry_run
@@ -103,6 +104,16 @@ module Neutraliser
     end
 
     private
+
+    # loudnorm takes no other target, and says only "Result too large" when given one.
+    TARGET_LEVELS = (-70.0..-5.0)
+
+    def check_target_level!(level)
+      return if level.nil? || TARGET_LEVELS.cover?(level.to_f)
+
+      hint = TARGET_LEVELS.cover?(-level.to_f) ? " (did you mean #{-level}?)" : ''
+      raise ArgumentError, "--target-level must be between -70 and -5 LUFS, not #{level}#{hint}"
+    end
 
     # --lossy71: nil (FLAC where the container has it, else skip) or 'aac' / 'opus'. Converting E-AC-3
     # to AAC is still a codec change, so it waits on --allow-codec-change like any other.
@@ -281,7 +292,7 @@ module Neutraliser
     # of a library run. Only a disk-guard abort is meant to stop the run.
     def process_file(file_path)
       unless video_file?(file_path)
-        log "Skipping '#{file_path}' - not a supported video format"
+        log "Skipping '#{file_path}' - not a supported video format (supported: #{SUPPORTED_FORMATS.join(' ')})"
         return FileResult.skipped(file_path, :unsupported_format)
       end
 

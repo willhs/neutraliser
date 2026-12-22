@@ -170,6 +170,11 @@ module Neutraliser
                          desc: 'Deprecated no-op: constant gain is now the default'
     def process(path)
       warn 'Warning: --linear-only is now the default and has no effect' if options[:linear_only]
+      # Thor hands an option it doesn't know to `process` as the path.
+      if path.start_with?('-') && !File.exist?(path)
+        raise Thor::Error, "Error: unknown option '#{path}'. `neutraliser help process` lists the options; " \
+                           'the version is `neutraliser version`.'
+      end
 
       processor = build_processor
       summary = run_locked(options[:lock_file]) { processor.process(path) }

@@ -144,6 +144,21 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
   end
 
   context 'with what a run says' do
+    # Thor::Error reaches the user as its message on stderr and exit 1.
+    def said(*args)
+      run_cli(*args).first
+    rescue Thor::Error => e
+      e.message
+    end
+
+    it 'answers a newcomer\'s first mistakes in words that help' do
+      File.write(at('c.ts'), 'x')
+
+      expect(said('--version')).to include("unknown option '--version'", 'neutraliser version')
+      expect(said('--target-level', '18', at('c.ts'))).to include('between -70 and -5 LUFS, not 18 (did you mean -18?)')
+      expect(said(at('c.ts'))).to include('not a supported video format (supported: .mp4 .mkv')
+    end
+
     it 'names what a killed --local-stage run left in the staging folder' do
       staging = at('staging')
       stager = Neutraliser::LocalStager.new(enabled: true, staging_dir: staging)
