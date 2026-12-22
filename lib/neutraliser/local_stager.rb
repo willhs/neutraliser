@@ -39,6 +39,13 @@ module Neutraliser
       end
     end
 
+    # Staged copies and outputs a killed run (SIGKILL, power loss) left behind, or a running one is using.
+    def leftovers
+      return [] unless @enabled
+
+      Dir.children(@staging_dir).sort.map { |name| File.join(@staging_dir, name) }
+    end
+
     def stage_in(remote_path)
       ext = File.extname(remote_path)
       suffix = "_#{SecureRandom.hex(6)}#{ext}"

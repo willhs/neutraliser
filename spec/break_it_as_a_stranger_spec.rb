@@ -144,6 +144,20 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
   end
 
   context 'with what a run says' do
+    it 'names what a killed --local-stage run left in the staging folder' do
+      staging = at('staging')
+      stager = Neutraliser::LocalStager.new(enabled: true, staging_dir: staging)
+      File.write(File.join(staging, 'film_abc123.mkv'), 'x')
+      File.write(File.join(staging, '.film_abc123_neutraliser_0123456789abcdef.mkv'), 'x')
+      allow(Neutraliser::LocalStager).to receive(:new).and_return(stager)
+
+      out, = run_cli('--local-stage', '--dry-run', at('missing.mkv'))
+
+      expect(out.scan('leftover staged file').size).to eq(2)
+      expect(out).to include(File.join(staging, 'film_abc123.mkv'))
+      expect(Dir.children(staging).size).to eq(2)
+    end
+
     it 'names a symlinked folder it did not search' do
       FileUtils.mkdir_p([at('real'), at('library')])
       File.write(at('real/film.mkv'), 'x')

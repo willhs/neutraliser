@@ -77,6 +77,9 @@ module Neutraliser
 
     def process(path)
       @notes.each { |note| log note }
+      @stager.leftovers.each do |leftover|
+        log "Warning: leftover staged file from an interrupted run (safe to delete if no run is active): #{leftover}"
+      end
       # Absolute, because ffmpeg reads a relative "Alien: Covenant.mkv" as a URL
       # with the protocol "Alien" (and "http:x.mkv" or "concat:a|b" as the real
       # thing), and never takes one starting with a dash for an option.
