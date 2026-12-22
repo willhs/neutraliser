@@ -134,11 +134,12 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
     end
 
     it 'treats a sidecar that is JSON of the wrong shape as unreadable, not as a reason to fail' do
-      File.write(at('.neutraliser'), '[]')
       File.write(at('film.mkv'), 'x')
 
-      pending 'research 0012 finding 13: only a parse error is rescued, so every file in the folder fails'
-      expect(Neutraliser::SkipDecider.new(@dir).current_entry(at('film.mkv'))).to be_nil
+      ['[]', 'null', '{"film.mkv": 5}'].each do |content|
+        File.write(at('.neutraliser'), content)
+        expect(Neutraliser::SkipDecider.new(@dir).current_entry(at('film.mkv'))).to be_nil
+      end
     end
   end
 

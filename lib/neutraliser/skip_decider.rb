@@ -343,7 +343,11 @@ module Neutraliser
     def load_entries(path)
       return {} unless File.exist?(path)
 
-      JSON.parse(File.read(path))
+      entries = JSON.parse(File.read(path))
+      # Valid JSON of the wrong shape ([], null) is as unreadable as broken JSON.
+      raise TypeError, 'it holds no file records' unless entries.is_a?(Hash)
+
+      entries.select { |_, entry| entry.is_a?(Hash) }
     rescue StandardError => e
       # Sidecars are an optimisation. Permission errors and transient network
       # filesystem failures should trigger normal analysis, not abort a run.
