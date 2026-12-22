@@ -2,6 +2,7 @@
 
 # Shared helpers for the demo scripts (run.rb, ab.rb).
 
+require 'fileutils'
 require 'open3'
 
 module DemoSupport
@@ -29,6 +30,19 @@ module DemoSupport
     TARGETS.fetch(profile) do
       abort "Unknown profile: #{profile}. Use one of: #{TARGETS.keys.join(', ')}"
     end
+  end
+
+  # The folder a script works in: one of its own inside --work-dir, emptied at the start of each run.
+  # --work-dir is whatever the user typed (their library, say), so nothing else in it is ever deleted.
+  def scratch_dir(work_dir, name)
+    dir = File.join(work_dir, name)
+    marker = File.join(dir, '.neutraliser-demo')
+    abort "#{dir} exists and the demo didn't make it; move it or pick another --work-dir" if File.exist?(dir) && !File.exist?(marker)
+
+    FileUtils.rm_rf(dir)
+    FileUtils.mkdir_p(dir)
+    File.write(marker, '')
+    dir
   end
 
   def run!(*cmd)

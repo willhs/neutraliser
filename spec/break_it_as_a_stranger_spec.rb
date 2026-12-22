@@ -67,7 +67,6 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
         Open3.capture2e(RbConfig.ruby, File.expand_path("../demo/#{script}.rb", __dir__),
                         '--source', at('empty-library'), '--work-dir', at('my-folder'))
 
-        pending 'research 0012 finding 3: the demo scripts rm_rf the --work-dir they are given'
         expect(File.exist?(at('my-folder/holiday.txt'))).to be(true)
       end
     end

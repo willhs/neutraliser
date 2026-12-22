@@ -121,9 +121,7 @@ end
 
 # --- Run ---
 
-work = options[:work_dir]
-FileUtils.rm_rf(work)
-FileUtils.mkdir_p(work)
+work = DemoSupport.scratch_dir(options[:work_dir], 'neutraliser-demo-ab')
 raw = File.join(work, 'raw')
 norm = File.join(work, 'norm')
 FileUtils.mkdir_p([raw, norm])
