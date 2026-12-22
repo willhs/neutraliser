@@ -153,6 +153,7 @@ module Neutraliser
     end
 
     def self.lost_video_data(source, output)
+      return 'output turned the cover art into a video track' if output.covers.length < source.covers.length
       return nil if output.dolby_vision_streams >= source.dolby_vision_streams
 
       "output lost the video's Dolby Vision configuration (ffmpeg can't write it into this container)"

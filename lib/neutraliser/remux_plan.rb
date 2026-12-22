@@ -13,9 +13,21 @@ module Neutraliser
 
     attr_reader :layout, :container, :mdta
 
+    # A stream copy writes an MKV cover back as a one-frame video track, so each one is left out of the
+    # mapping and attached again from a file. covers: [[cover (Source#covers), file], ...]; attachments:
+    # how many attachment streams come before them.
+    def self.cover_args(covers, attachments)
+      covers.each_with_index.flat_map do |(cover, file), i|
+        tags = cover[:tags].flat_map { |key, value| ["-metadata:s:t:#{attachments + i}", "#{key}=#{value}"] }
+        ['-map', "-0:v:#{cover[:video_index]}", '-attach', file, *tags]
+      end
+    end
+
     # source: the Source being rewritten. container: what the output really is (see
     # FFmpegWrapper.output_container). mdta: whether an MP4 may take the stamp as mdta keys.
-    def initialize(source, output_path, container:, mdta:, filter:, codec_decision:, stamp:, keep_original:)
+    # covers: MKV cover art extracted to files (see .cover_args).
+    def initialize(source, output_path, container:, mdta:, filter:, codec_decision:, stamp:, keep_original:, covers: [])
+      @covers = covers
       @source = source
       @output_path = output_path
       @container = container
@@ -64,6 +76,7 @@ module Neutraliser
         '-map', '0:s?', '-c:s', 'copy',
         # Attachments are mostly the fonts styled subtitles need to render.
         '-map', '0:t?', '-c:t', 'copy',
+        *self.class.cover_args(@covers, @source.stream_counts[:attachment]),
         *stamp_args(@stamp),
         *strict_args,
         *self.class.container_args(container, @output_path),
@@ -132,7 +145,9 @@ module Neutraliser
     def copied_metadata_args
       counts = @source.stream_counts
       COPIED_KINDS.flat_map do |letter, kind|
-        Array.new(counts.fetch(kind)) { |i| ["-map_metadata:s:#{letter}:#{i}", "0:s:#{letter}:#{i}"] }.flatten
+        mapped = (0...counts.fetch(kind)).to_a
+        mapped -= @covers.map { |cover, _| cover[:video_index] } if kind == :video
+        mapped.each_with_index.flat_map { |source_index, i| ["-map_metadata:s:#{letter}:#{i}", "0:s:#{letter}:#{source_index}"] }
       end
     end
   end

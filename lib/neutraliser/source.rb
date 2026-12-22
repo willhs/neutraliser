@@ -32,7 +32,7 @@ module Neutraliser
 
     # Everything one probe yields. Immutable, so a staged copy of the file can share it.
     Facts = Data.define(:audio_tracks, :stream_counts, :duration, :format_name, :container_tags,
-                        :attached_picture, :unsupported_subtitles, :dolby_vision_streams)
+                        :covers, :unsupported_subtitles, :dolby_vision_streams)
 
     attr_reader :path
 
@@ -88,7 +88,11 @@ module Neutraliser
     # True when the bytes are MP4-family whatever the name says (a release can be MP4 named .mkv).
     def mp4_family? = facts.format_name.to_s.include?('mp4')
 
-    def attached_picture? = facts.attached_picture
+    def attached_picture? = covers.any?
+
+    # Cover art: the video streams flagged as attached pictures, as { video_index:, tags: }, video_index
+    # being the position among video streams (what `0:v:N` maps take).
+    def covers = facts.covers
 
     # Video streams carrying a Dolby Vision configuration record. Container data beside the video, so a
     # stream copy can drop it with the video bytes intact.
@@ -118,7 +122,7 @@ module Neutraliser
         duration: positive(data.dig('format', 'duration')),
         format_name: data.dig('format', 'format_name'),
         container_tags: data.dig('format', 'tags') || {},
-        attached_picture: streams.any? { |stream| stream.dig('disposition', 'attached_pic') == 1 },
+        covers: covers_of(streams),
         unsupported_subtitles: unsupported_subtitles_of(streams, stderr),
         dolby_vision_streams: streams.count { |stream| dolby_vision?(stream) }
       )
@@ -163,6 +167,13 @@ module Neutraliser
       unknown.each_with_index.map { |stream, i| "stream #{stream['index']} (#{codec_ids[i] || 'unknown codec'})" }
     end
 
+    def self.covers_of(streams)
+      videos = streams.select { |stream| stream['codec_type'] == 'video' }
+      videos.each_with_index.filter_map do |stream, index|
+        { video_index: index, tags: stream['tags'] || {} } if stream.dig('disposition', 'attached_pic') == 1
+      end
+    end
+
     def self.dolby_vision?(stream)
       Array(stream['side_data_list']).any? { |data| data['side_data_type'] == 'DOVI configuration record' }
     end
@@ -180,8 +191,8 @@ module Neutraliser
       number = value.to_f
       number.positive? ? number : nil
     end
-    private_class_method :audio_tracks_of, :stream_counts_of, :unsupported_subtitles_of, :dolby_vision?, :bit_rate,
-                         :positive
+    private_class_method :audio_tracks_of, :stream_counts_of, :unsupported_subtitles_of, :covers_of, :dolby_vision?,
+                         :bit_rate, :positive
 
     private
 

@@ -291,10 +291,30 @@ module Neutraliser
       carry_dialnorm(choice, source.path, track)
     end
 
-    def self.remux_plan(source, output_path, filter, codec_decision, stamp, keep_original:)
+    def self.remux_plan(source, output_path, filter, codec_decision, stamp, keep_original:, covers: [])
       container = output_container(source, output_path)
       RemuxPlan.new(source, output_path, container: container, mdta: mp4_mdta_safe?(source, container), filter: filter,
-                                         codec_decision: codec_decision, stamp: stamp, keep_original: keep_original)
+                                         codec_decision: codec_decision, stamp: stamp, keep_original: keep_original,
+                                         covers: covers)
+    end
+
+    # Yields [cover, file] for each cover art an MKV rewrite has to attach again (RemuxPlan.cover_args),
+    # none for other containers: MP4 keeps the attached-picture flag through a stream copy.
+    def self.with_cover_files(source, container)
+      return yield([]) unless container == '.mkv' && source.covers.any?
+
+      Dir.mktmpdir('neutraliser-cover') do |dir|
+        files = source.covers.each_with_index.map do |cover, i|
+          file = File.join(dir, "cover#{i}")
+          cmd = ['ffmpeg', '-hide_banner', '-nostats', '-v', 'error', '-y', '-i', source.path, '-map', "0:v:#{cover[:video_index]}",
+                 '-c', 'copy', '-frames:v', '1', '-f', 'image2', '-update', '1', file]
+          _, stderr, status = execute_with_timeout(cmd, QUICK_TIMEOUT, 'Cover extract')
+          raise FFmpegError.from_run('Cover extract', stderr, status) unless status.success?
+
+          [cover, file]
+        end
+        yield files
+      end
     end
 
     def self.apply_normalization(source, output_path, measured_data, profile, allow_dynamic: false,
@@ -320,10 +340,12 @@ module Neutraliser
         build_stamp(profile, mode, codec_decision, gain: gain, measured: measured_data, compression: compression, prior: prior,
                                                    recipe: recipe)
       end
-      remux = remux_plan(source, output_path, audio_filter, codec_decision, stamp_for.call(predicted_mode),
-                         keep_original: keep_original)
-
-      ffmpeg_output = execute_with_progress(remux.argv)
+      remux = nil
+      ffmpeg_output = with_cover_files(source, output_container(source, output_path)) do |covers|
+        remux = remux_plan(source, output_path, audio_filter, codec_decision, stamp_for.call(predicted_mode),
+                           keep_original: keep_original, covers: covers)
+        execute_with_progress(remux.argv)
+      end
       assert_channels_hold(ffmpeg_output, primary_track[:channels])
       mode = forced_mode || parse_mode(ffmpeg_output) || Mode::UNKNOWN
       # Rare: loudnorm disagreed with the prediction. A stream-copy remux
@@ -349,9 +371,11 @@ module Neutraliser
       # behaves as dynamic (per-frame) normalization regardless of the
       # filter's default linear setting.
       stamp = build_stamp(profile, Mode::DYNAMIC, codec_decision, gain: nil, measured: nil, prior: source.stamp&.history)
-      remux = remux_plan(source, output_path, loudnorm_filter, codec_decision, stamp, keep_original: keep_original)
-
-      ffmpeg_output = execute_with_progress(remux.argv)
+      ffmpeg_output = with_cover_files(source, output_container(source, output_path)) do |covers|
+        remux = remux_plan(source, output_path, loudnorm_filter, codec_decision, stamp, keep_original: keep_original,
+                                                                                         covers: covers)
+        execute_with_progress(remux.argv)
+      end
       assert_channels_hold(ffmpeg_output, primary_track[:channels])
       codec_decision.merge(mode: parse_mode(ffmpeg_output) || Mode::DYNAMIC)
     end
@@ -433,7 +457,7 @@ module Neutraliser
       case operation_name
       when 'Loudness measurement', 'Level check' then 'NEUTRALISER_ANALYSIS_TIMEOUT'
       when 'Normalization', 'Restamp' then 'NEUTRALISER_NORMALIZATION_TIMEOUT'
-      when 'Quick loudness sample', 'Profile slice' then 'NEUTRALISER_QUICK_TIMEOUT'
+      when 'Quick loudness sample', 'Profile slice', 'Cover extract' then 'NEUTRALISER_QUICK_TIMEOUT'
       else 'NEUTRALISER_PROBE_TIMEOUT'
       end
     end
@@ -606,14 +630,18 @@ module Neutraliser
       temp = File.join(File.dirname(path), ".restamp-#{File.basename(path)}")
       # FFmpeg 4.2 won't copy an Opus stream into MP4 without -strict -2 (see RemuxPlan).
       experimental = MP4_FAMILY.include?(container) ? ['-strict', '-2'] : []
-      cmd = [
-        'ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', path,
-        '-map', '0', '-c', 'copy', *experimental,
-        '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta),
-        *RemuxPlan.container_args(container, temp), temp
-      ]
-      _, stderr, status = execute_with_timeout(cmd, NORMALIZATION_TIMEOUT, 'Restamp')
-      raise FFmpegError.from_run('Rewriting the neutraliser tags', stderr, status) unless status.success?
+      written = Source.new(path)
+      with_cover_files(written, container) do |covers|
+        cmd = [
+          'ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', path,
+          '-map', '0', '-c', 'copy', *experimental,
+          *(RemuxPlan.cover_args(covers, written.stream_counts[:attachment]) if covers.any?),
+          '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta),
+          *RemuxPlan.container_args(container, temp), temp
+        ]
+        _, stderr, status = execute_with_timeout(cmd, NORMALIZATION_TIMEOUT, 'Restamp')
+        raise FFmpegError.from_run('Rewriting the neutraliser tags', stderr, status) unless status.success?
+      end
 
       FileUtils.mv(temp, path)
     ensure
@@ -665,6 +693,7 @@ module Neutraliser
                          :mp4_mdta_safe?,
                          :restamp,
                          :remux_plan,
+                         :with_cover_files,
                          :carry_dialnorm,
                          :source_dialnorm,
                          :execute_with_progress

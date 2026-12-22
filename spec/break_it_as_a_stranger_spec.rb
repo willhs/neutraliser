@@ -58,6 +58,24 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
 
   def duration(path) = Neutraliser::Source.new(path).duration
 
+  def film_with_cover_and_font
+    bare = clip('bare.mkv')
+    ffmpeg!('-f', 'lavfi', '-i', 'color=red:s=200x300', '-frames:v', '1', at('cover.jpg'))
+    File.write(at('font.ttf'), 'not really a font')
+    ffmpeg!('-i', bare, '-map', '0', '-c', 'copy',
+            '-attach', at('cover.jpg'), '-metadata:s:t:0', 'mimetype=image/jpeg', '-metadata:s:t:0', 'filename=cover.jpg',
+            '-attach', at('font.ttf'), '-metadata:s:t:1', 'mimetype=application/x-truetype-font',
+            '-metadata:s:t:1', 'filename=font.ttf', at('film.mkv'))
+    expect(Neutraliser::Source.new(at('film.mkv'))).to be_attached_picture
+    at('film.mkv')
+  end
+
+  def cover_bytes(path)
+    index = Neutraliser::Source.new(path).covers.first[:video_index]
+    ffmpeg!('-i', path, '-map', "0:v:#{index}", '-c', 'copy', '-f', 'image2', '-update', '1', at('extracted.jpg'))
+    File.binread(at('extracted.jpg'))
+  end
+
   context 'when no media is needed' do
     # rm_rf on whatever folder the user names. demo/README says "wiped"; --help and the script's header don't.
     %w[run ab].each do |script|
@@ -212,17 +230,29 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
 
     it 'keeps an MKV cover as a cover' do
       only_on_recent_ffmpeg
-      bare = clip('bare.mkv')
-      ffmpeg!('-f', 'lavfi', '-i', 'color=red:s=200x300', '-frames:v', '1', at('cover.jpg'))
-      film = at('film.mkv')
-      ffmpeg!('-i', bare, '-map', '0', '-c', 'copy', '-attach', at('cover.jpg'), '-metadata:s:t', 'mimetype=image/jpeg',
-              '-metadata:s:t', 'filename=cover.jpg', film)
-      expect(Neutraliser::Source.new(film)).to be_attached_picture
+      film = film_with_cover_and_font
+      cover = -> { cover_bytes(film) }
+      before = cover.call
       out, = run_cli('--replace', film)
       expect(out).to include('Replaced:')
 
-      pending 'research 0012 finding 7: the cover comes out as a one-frame video track'
+      written = Neutraliser::Source.new(film)
+      expect(written.covers.map { |found| found[:tags] }).to contain_exactly(include('filename' => 'cover.jpg'))
+      expect(written.stream_counts).to include(video: 2, attachment: 1)
+      expect(cover.call).to eq(before)
+      expect(probe(film, 'stream_tags=filename', '-select_streams', 't')).to eq(['font.ttf'])
+    end
+
+    # The tags are rewritten by a second stream copy when loudnorm does not do what was predicted.
+    it 'keeps an MKV cover as a cover through a tag rewrite' do
+      only_on_recent_ffmpeg
+      film = film_with_cover_and_font
+      stamp = Neutraliser::Stamp.now(profile: 'night', mode: 'dynamic', gain_db: nil, source_codec: 'aac',
+                                     source_bitrate: nil, measured_i: nil, measured_tp: nil, measured_lra: nil)
+      Neutraliser::FFmpegWrapper.send(:restamp, film, stamp)
+
       expect(Neutraliser::Source.new(film)).to be_attached_picture
+      expect(Neutraliser::Source.new(film).stamp).to have_attributes(profile: 'night')
     end
 
     it 'looks again at a finished file that has since been replaced, under --resume' do
