@@ -139,8 +139,15 @@ module Neutraliser
         return "output has #{output_tracks.length} audio stream(s), expected #{layout.size}"
       end
 
-      lost_streams(source, output) || channel_change(source, output, layout)
+      lost_streams(source, output) || lost_video_data(source, output) || channel_change(source, output, layout)
     end
+
+    def self.lost_video_data(source, output)
+      return nil if output.dolby_vision_streams >= source.dolby_vision_streams
+
+      "output lost the video's Dolby Vision configuration (ffmpeg can't write it into this container)"
+    end
+    private_class_method :lost_video_data
 
     # Audio may legitimately grow (--keep-original-audio).
     def self.lost_streams(source, output)

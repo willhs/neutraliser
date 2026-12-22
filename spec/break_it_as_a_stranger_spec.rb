@@ -122,9 +122,22 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       out, status = run_cli('--replace', path)
       expect(status).to eq(0), out
       expect(out).to include('Replaced:')
-
-      pending "research 0012 finding 1: ffmpeg writes dvcC/dvvC only under '-strict unofficial', and nothing checks for it"
       expect(dolby_vision.call).to include('8')
+    end
+
+    # ffmpeg writes no Dolby Vision box into QuickTime at any strictness, so the output check is what saves it.
+    it 'keeps the original MOV when the rewrite would lose its Dolby Vision configuration' do
+      only_on_recent_ffmpeg
+      skip 'this ffmpeg has no libx265' unless run!('ffmpeg', '-v', 'error', '-encoders').include?('libx265')
+      path = clip('film.mp4', video: %w[-pix_fmt yuv420p10le -c:v libx265 -tag:v hvc1 -x265-params log-level=none])
+      DolbyVisionBox.add(path)
+      File.rename(path, path = at('film.mov'))
+      before = File.binread(path)
+      out, status = run_cli('--replace', path)
+
+      expect(out).to include("lost the video's Dolby Vision configuration")
+      expect(status).to eq(1)
+      expect(File.binread(path)).to eq(before)
     end
 
     it 'does not overwrite a _normalized file it did not make' do

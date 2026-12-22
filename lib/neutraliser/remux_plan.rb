@@ -65,6 +65,7 @@ module Neutraliser
         # Attachments are mostly the fonts styled subtitles need to render.
         '-map', '0:t?', '-c:t', 'copy',
         *stamp_args(@stamp),
+        *strict_args,
         *self.class.container_args(container, @output_path),
         @output_path
       ]
@@ -90,14 +91,16 @@ module Neutraliser
       args = ["-c:a:#{index}", @codec_decision[:encoder]]
       args += ["-b:a:#{index}", "#{@codec_decision[:bitrate] / 1000}k"] if @codec_decision[:bitrate]
       args += ["-dialnorm:a:#{index}", @codec_decision[:dialnorm].to_s] if @codec_decision[:dialnorm]
-      args + experimental_args
+      args
     end
 
-    # FFmpeg 4.2 calls Opus in MP4 experimental and refuses to write it without this. Newer
-    # ones don't need it.
-    def experimental_args
-      opus = @codec_decision[:encoder] == 'libopus' && FFmpegWrapper::MP4_FAMILY.include?(container)
-      opus ? ['-strict', '-2'] : []
+    # In the MP4 family ffmpeg writes the Dolby Vision configuration box only under `-strict
+    # unofficial`; without it the video is copied byte for byte and stops being Dolby Vision.
+    # FFmpeg 4.2 calls Opus in MP4 experimental, so that needs the looser -2 (which covers both).
+    def strict_args
+      return [] unless FFmpegWrapper::MP4_FAMILY.include?(container)
+
+      ['-strict', @codec_decision[:encoder] == 'libopus' ? '-2' : 'unofficial']
     end
 
     # Every output audio stream but the kept original (which has its own extras below).

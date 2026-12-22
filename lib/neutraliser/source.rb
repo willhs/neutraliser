@@ -32,7 +32,7 @@ module Neutraliser
 
     # Everything one probe yields. Immutable, so a staged copy of the file can share it.
     Facts = Data.define(:audio_tracks, :stream_counts, :duration, :format_name, :container_tags,
-                        :attached_picture, :unsupported_subtitles)
+                        :attached_picture, :unsupported_subtitles, :dolby_vision_streams)
 
     attr_reader :path
 
@@ -90,6 +90,10 @@ module Neutraliser
 
     def attached_picture? = facts.attached_picture
 
+    # Video streams carrying a Dolby Vision configuration record. Container data beside the video, so a
+    # stream copy can drop it with the video bytes intact.
+    def dolby_vision_streams = facts.dolby_vision_streams
+
     # Lower-cased names of the container-level tags.
     def container_tag_names = facts.container_tags.keys.map(&:downcase)
 
@@ -115,7 +119,8 @@ module Neutraliser
         format_name: data.dig('format', 'format_name'),
         container_tags: data.dig('format', 'tags') || {},
         attached_picture: streams.any? { |stream| stream.dig('disposition', 'attached_pic') == 1 },
-        unsupported_subtitles: unsupported_subtitles_of(streams, stderr)
+        unsupported_subtitles: unsupported_subtitles_of(streams, stderr),
+        dolby_vision_streams: streams.count { |stream| dolby_vision?(stream) }
       )
     rescue JSON::ParserError => e
       raise FFmpegError.new("ffprobe output could not be read (#{e.message.lines.first&.strip})", stderr: stderr)
@@ -158,6 +163,10 @@ module Neutraliser
       unknown.each_with_index.map { |stream, i| "stream #{stream['index']} (#{codec_ids[i] || 'unknown codec'})" }
     end
 
+    def self.dolby_vision?(stream)
+      Array(stream['side_data_list']).any? { |data| data['side_data_type'] == 'DOVI configuration record' }
+    end
+
     # ffprobe prints "unknown" when the decoder named no profile.
     def self.profile_name(value)
       value.nil? || value.empty? || value == 'unknown' ? nil : value
@@ -171,7 +180,8 @@ module Neutraliser
       number = value.to_f
       number.positive? ? number : nil
     end
-    private_class_method :audio_tracks_of, :stream_counts_of, :unsupported_subtitles_of, :bit_rate, :positive
+    private_class_method :audio_tracks_of, :stream_counts_of, :unsupported_subtitles_of, :dolby_vision?, :bit_rate,
+                         :positive
 
     private
 
