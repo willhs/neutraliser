@@ -620,6 +620,7 @@ module Neutraliser
       log "  Found #{audio_tracks.length} audio tracks, normalizing primary track only" if audio_tracks.length > 1
 
       log log_message
+      FileManager.reserve(output_path, like: original_path)
       codec_decision = yield(output_path)
       log_codec_decision(codec_decision)
 
@@ -633,6 +634,7 @@ module Neutraliser
       raise OutputVerificationError, "Output does not match the source: #{mismatch}" if mismatch
 
       landed = check_level(output_path, output, layout, aim, codec_decision, measurement) if @verify_level
+      FileManager.match_mode(output_path, like: original_path) # --replace does this again, at the rename
       commit_output(original_path, output_path)
       committed = true
       codec_decision.merge(landed: landed)

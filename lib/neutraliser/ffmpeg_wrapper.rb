@@ -631,6 +631,7 @@ module Neutraliser
       # FFmpeg 4.2 won't copy an Opus stream into MP4 without -strict -2 (see RemuxPlan).
       experimental = MP4_FAMILY.include?(container) ? ['-strict', '-2'] : []
       written = Source.new(path)
+      FileManager.reserve(temp, like: path)
       with_cover_files(written, container) do |covers|
         cmd = [
           'ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', path,

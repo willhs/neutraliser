@@ -73,6 +73,25 @@ module Neutraliser
       raise FileManagerError, "Could not write #{destination_path}: #{e.message}"
     end
 
+    # ffmpeg creates its output under the umask, so a private original would be readable by everyone
+    # while the output is written, and its copy for good. So the output is created first, with the
+    # original's permissions (ffmpeg truncates an existing file and keeps them), writable by us.
+    def self.reserve(path, like:)
+      return unless File.exist?(like)
+
+      File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600).close
+      match_mode(path, like: like, add: 0o600)
+    rescue SystemCallError
+      nil # ffmpeg says what is wrong with the path
+    end
+
+    # Best effort: some file systems (SMB, exFAT) refuse chmod.
+    def self.match_mode(path, like:, add: 0)
+      File.chmod((File.stat(like).mode & 0o777) | add, path)
+    rescue SystemCallError
+      nil
+    end
+
     # What "the source hasn't changed" means. Taken before any work, compared
     # again just before publishing.
     def self.fingerprint(path)

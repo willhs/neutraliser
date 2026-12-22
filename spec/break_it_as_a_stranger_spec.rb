@@ -338,6 +338,24 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       expect(probe(film, 'stream=bits_per_raw_sample', '-select_streams', 'a:0').first.to_i).to eq(24)
     end
 
+    it 'keeps a private original private, in the output being written and in the copy' do
+      film = clip('film.mkv')
+      File.chmod(0o600, film)
+      while_writing = nil
+      allow(Neutraliser::FFmpegWrapper).to receive(:apply_normalization).and_wrap_original do |encode, source, output, *args, **options|
+        encode.call(source, output, *args, **options).tap { while_writing = File.stat(output).mode & 0o777 }
+      end
+      mask = File.umask(0o022)
+      begin
+        run_cli(film)
+      ensure
+        File.umask(mask)
+      end
+
+      expect(while_writing).to eq(0o600)
+      expect(File.stat(at('film_normalized.mkv')).mode & 0o777).to eq(0o600)
+    end
+
     it 'processes a file whose name leaves no room for the temp suffix' do
       film = clip("#{'x' * 230}.mkv")
       run_cli('--replace', film)
