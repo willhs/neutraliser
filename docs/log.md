@@ -1,3 +1,7 @@
+## [2026-12-23] research | Tried to break it as a stranger: 21 findings, don't announce until five are fixed
+
+Fresh clone, README walk and attacks on generated files (docs/research/0012-break-it-as-a-stranger). Every README command tried worked, and no kill, full disk or double run lost an original. Found: `--replace` strips Dolby Vision from MP4; copy mode overwrites a `_normalized` file it didn't make; the demo scripts wipe `--work-dir`; `--lock-file` empties the file it names; `--local-stage` can overwrite a newer file; and 16 smaller ones. Findings 1 to 14 are pending specs in `spec/break_it_as_a_stranger_spec.rb`; the rest are in `repro.sh`. No fixes here.
+
 ## [2026-12-22] update | Slim AGENTS.md to 8 KB
 
 Moved the component notes and pipeline steps from `AGENTS.md` to the new `design/components.md`, correcting stale claims (quick sample needs `--fast-verify`; `Source` picks the primary track; `FFmpegWrapper` is not only two-pass). Command and flag reference is README "Commands" (`--trust-legacy` added). Deleted the status, completed-testing, production-readiness and future-enhancement sections. A spec now holds `AGENTS.md` to 8192 bytes.

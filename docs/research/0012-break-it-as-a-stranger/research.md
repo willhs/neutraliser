@@ -110,6 +110,7 @@ Missing or unclear:
 | Sample rates from 8 to 192 kHz | Rate kept |
 | Variable frame rate, 3 s gap in the audio, rotation, HDR10 colour tags | Kept |
 | Fonts, styled subtitles, forced and default flags | Kept; the font is byte-identical |
+| Three audio tracks (MKV, MP4), 5.1 AAC, AC-3 and E-AC-3, 7.1 FLAC | Only the primary track changed; layouts, default flag and languages kept |
 | Nine codec pairs across WMV, FLV, WebM, AVI, MOV, M4V | Video bytes identical |
 | Second run over a finished folder | Nothing re-encoded |
 
