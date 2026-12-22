@@ -7,13 +7,23 @@ module Neutraliser
     class Busy < StandardError; end
     class Unavailable < StandardError; end
 
+    # What a lock file may hold: nothing, or the process id a run wrote.
+    PID_ONLY = /\A\d{0,20}\n?\z/
+
     def self.hold(path)
       file = open_lock_file(path)
       unless file.flock(File::LOCK_EX | File::LOCK_NB)
-        owner = file.read.to_s.strip
+        owner = file.read(32).to_s.strip
         raise Busy, "another run holds #{path}#{" (pid #{owner})" unless owner.empty?}"
       end
 
+      # Taking the lock empties the file, so --lock-file naming a film (a typo) must stop here.
+      unless PID_ONLY.match?(file.read(32).to_s)
+        raise Unavailable, "#{path} is not a lock file (it holds something other than a process id), so it was " \
+                           'left as it is; give --lock-file a new name'
+      end
+
+      file.rewind
       file.truncate(0)
       file.write(Process.pid.to_s)
       file.flush

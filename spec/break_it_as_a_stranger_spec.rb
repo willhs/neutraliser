@@ -73,10 +73,18 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
 
     it '--lock-file refuses a file that is not a lock file' do
       File.binwrite(at('film.mkv'), 'a whole film')
-      run_cli('--dry-run', '--lock-file', at('film.mkv'), at('missing.mkv'))
 
-      pending 'research 0012 finding 4: RunLock truncates whatever file it is pointed at'
-      expect(File.binread(at('film.mkv'))).to eq('a whole film')
+      expect { run_cli('--dry-run', '--lock-file', at('film.mkv'), at('missing.mkv')) }
+        .not_to(change { File.binread(at('film.mkv')) })
+    end
+
+    it '--lock-file reuses the file an earlier run left, and one made with touch' do
+      File.write(at('empty.lock'), '')
+      File.write(at('old.lock'), "99999999\n")
+
+      %w[empty.lock old.lock].each do |name|
+        Neutraliser::RunLock.hold(at(name)) { expect(File.read(at(name))).to eq(Process.pid.to_s) }
+      end
     end
 
     it 'keeps what two runs over one folder each recorded in the sidecar' do
