@@ -1,3 +1,7 @@
+## [2026-12-22] update | Slim AGENTS.md to 8 KB
+
+Moved the component notes and pipeline steps from `AGENTS.md` to the new `design/components.md`, correcting stale claims (quick sample needs `--fast-verify`; `Source` picks the primary track; `FFmpegWrapper` is not only two-pass). Command and flag reference is README "Commands" (`--trust-legacy` added). Deleted the status, completed-testing, production-readiness and future-enhancement sections. A spec now holds `AGENTS.md` to 8192 bytes.
+
 ## [2026-12-20] update | Align docs/front-matter-schema.json and add docs-lint spec
 
 Aligned `docs/front-matter-schema.json` with existing scaffold and legacy task headers (`anyOf` canonical `id`/`type`/`purpose` or scaffold `type`/`summary`, plus legacy/scaffold fields with `additionalProperties: false`), added missing `type`/`purpose` frontmatter to 9 agent-writable docs, indexed 5 unindexed core docs via `docs/index.d/`, and added `spec/docs_lint_spec.rb` to enforce frontmatter schema validity and `docs/index.md` coverage.

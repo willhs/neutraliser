@@ -93,6 +93,8 @@ Both flags are independent and can be combined.
 
 ### Key Components
 
+Invariants and detail per component: [components.md](components.md).
+
 | Component | File | Responsibility |
 |---|---|---|
 | CLI | `lib/neutraliser/cli.rb`, `version.rb` | Thor-based command interface and `VERSION` constant |
@@ -118,7 +120,7 @@ Both flags are independent and can be combined.
 | Source | `lib/neutraliser/source.rb` | What one ffprobe run says about a file; the only place that picks the primary track (see [One probe per file](#one-probe-per-file)) |
 | Guards / FileResult / Mode | `lib/neutraliser/guards.rb`, `file_result.rb`, `mode.rb` | The pre-encode checks answer with a `Guards::Verdict` and never log or raise; `Processor` logs it and builds a `FileResult` (closed reasons per status); `Mode` is the one spelling of linear/limited/compressed/dynamic |
 | AudioLayout / RemuxPlan | `lib/neutraliser/audio_layout.rb`, `remux_plan.rb` | The output's audio order and dispositions, and the ffmpeg argv built from it; the output check compares the written file with the same layout |
-| CodecChoice / CodecTables | `lib/neutraliser/codec_choice.rb`, `codec_tables.rb` | The one answer to "what encoder replaces this track" (`CodecChoice.decide`, incl. `--lossy71`) and container/quality tables, read by the codec-change guard and the encode |
+| CodecChoice | `lib/neutraliser/codec_choice.rb`, `codec_tables.rb` | The one answer to "what encoder replaces this track" (`CodecChoice.decide`, incl. `--lossy71`) and container/quality tables, read by the codec-change guard and the encode |
 | Report | `lib/neutraliser/report.rb` | `neutraliser report`: reads stamps, imported records, and left-alone records across a directory, counts, per-file rows, ladder rungs, and the remote-free rate |
 | Recipe | `lib/neutraliser/recipe.rb` | The leveling method's version number; what `--redo-recipe` and `--redo-side-channels` accept |
 | LeftRecord | `lib/neutraliser/left_record.rb` | Why a file was left as it is, with measured levels; stored in the sidecar |

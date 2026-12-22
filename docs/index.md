@@ -32,6 +32,7 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`design/plex-analysis-guide.md`](design/plex-analysis-guide.md) — User guide for the `analyze-plex` command
 - [`design/design_system.md`](design/design_system.md) — Component and interaction guidelines
 - [`design/identity.md`](design/identity.md) — Brand, tone, and identity anchors
+- [`design/components.md`](design/components.md) — Per-component notes: what each class owns, the invariants it keeps, and the processing pipeline steps
 
 ## Operations
 - [`ops/runbook.md`](ops/runbook.md) — Operational procedures and recovery steps

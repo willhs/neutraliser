@@ -319,7 +319,7 @@ Each run also logs to `~/.local/share/neutraliser/logs/`, when that's writable.
 
 A run killed with SIGKILL, or a power cut, can leave a hidden `.<name>_neutraliser_<hex>.<ext>` file behind. The next run over that folder lists any it finds, and they're safe to delete once no run is active.
 
-`neutraliser import-manifest MANIFEST --root DIR` marks files that the retired `neutralise.sh` already leveled (its `manifest.jsonl`) as processed, so a first run doesn't re-measure them. See the [parity audit](docs/research/prod-parity-audit-2026-10.md).
+`neutraliser import-manifest MANIFEST --root DIR` marks files that the retired `neutralise.sh` already leveled (its `manifest.jsonl`) as processed, so a first run doesn't re-measure them. `--trust-legacy` also accepts old entries that recorded no size or mtime, which can't be checked against the file; `--dry-run` only counts. See the [parity audit](docs/research/prod-parity-audit-2026-10.md).
 
 **Large files on slow mounts.** Measuring and normalising each decode the whole
 audio stream, and both are allowed 30 minutes by default. If you hit

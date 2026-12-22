@@ -105,6 +105,11 @@ RSpec.describe 'docs/ lint' do
     end.uniq
   end
 
+  # Every agent session loads AGENTS.md whole; move detail into docs/ instead of raising this.
+  it 'keeps AGENTS.md within 8 KB' do
+    expect(File.size(File.join(root, 'AGENTS.md'))).to be <= 8192
+  end
+
   it 'validates frontmatter of all docs against docs/front-matter-schema.json' do
     failures = doc_files.reject { |rel| excluded_from_frontmatter?(rel) }.filter_map do |rel|
       data, parse_error = parse_frontmatter(File.join(root, rel))
