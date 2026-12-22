@@ -28,7 +28,7 @@ module Neutraliser
       source_bitrate = known_bitrate(track, sample)
       first_generation = first_generation_bitrate(source_bitrate, source_codec, stamp)
 
-      {
+      decision = {
         encoder: encoder,
         encodable: true,
         bitrate: resolve_bitrate(encoder, first_generation, channels, headroom: ENCODABLE_CODECS[source_codec] == encoder),
@@ -39,7 +39,16 @@ module Neutraliser
         lossless_output: lossless_encoder?(encoder),
         changes_codec: changes_codec?(source_codec, encoder)
       }
+      format = sample_fmt(track, encoder)
+      format ? decision.merge(sample_fmt: format) : decision
     end
+
+    # The filtered audio is floating point, which the FLAC encoder writes as 24-bit: a 16-bit track
+    # would come out about twice the size. Every other encoder here takes its width from its name.
+    def self.sample_fmt(track, encoder)
+      's16' if encoder == 'flac' && %w[s16 s16p].include?(track[:sample_fmt])
+    end
+    private_class_method :sample_fmt
 
     # No encoder this run may use in this container takes this many channels (E-AC-3 7.1 in an MP4:
     # ffmpeg's AC-3 and E-AC-3 stop at 5.1, FLAC is not allowed there, and AAC / Opus 7.1 only come

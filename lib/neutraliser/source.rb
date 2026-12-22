@@ -146,6 +146,7 @@ module Neutraliser
           dispositions: PRESERVED_DISPOSITIONS.select { |flag| stream.dig('disposition', flag) == 1 },
           bit_rate: bit_rate(stream['bit_rate']),
           sample_rate: stream['sample_rate']&.to_i,
+          sample_fmt: stream['sample_fmt'],
           tags: stream['tags'] || {}
         }
       end

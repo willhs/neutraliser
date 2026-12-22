@@ -17,9 +17,9 @@ RSpec.describe Neutraliser::Source do
 
       expect(source.audio_tracks).to eq([
                                           { index: 0, stream_index: 1, channels: 6, channel_layout: '5.1(side)', codec: 'ac3', profile: nil, title: nil,
-                                            handler_name: nil, language: nil, default: false, dispositions: [], bit_rate: 640_000, sample_rate: 48_000, tags: {} },
+                                            handler_name: nil, language: nil, default: false, dispositions: [], bit_rate: 640_000, sample_rate: 48_000, sample_fmt: nil, tags: {} },
                                           { index: 1, stream_index: 2, channels: 2, channel_layout: nil, codec: 'aac', profile: nil, title: nil,
-                                            handler_name: nil, language: nil, default: false, dispositions: [], bit_rate: 256_000, sample_rate: 44_100, tags: {} }
+                                            handler_name: nil, language: nil, default: false, dispositions: [], bit_rate: 256_000, sample_rate: 44_100, sample_fmt: nil, tags: {} }
                                         ])
     end
 

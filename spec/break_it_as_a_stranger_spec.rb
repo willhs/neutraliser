@@ -325,10 +325,17 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       film = clip('film.mkv', audio: %w[-c:a flac -sample_fmt s16])
       bits = -> { probe(film, 'stream=bits_per_raw_sample', '-select_streams', 'a:0').first.to_i }
       expect(bits.call).to eq(16)
+      out, = run_cli('--replace', film)
+
+      expect(out).to include('Replaced:')
+      expect(bits.call).to eq(16)
+    end
+
+    it 'leaves 24-bit FLAC at 24 bits' do
+      film = clip('film.mkv', audio: %w[-c:a flac -sample_fmt s32])
       run_cli('--replace', film)
 
-      pending 'research 0012 finding 12: the encoder picks 24 bits, which about doubles the track'
-      expect(bits.call).to eq(16)
+      expect(probe(film, 'stream=bits_per_raw_sample', '-select_streams', 'a:0').first.to_i).to eq(24)
     end
 
     it 'processes a file whose name leaves no room for the temp suffix' do

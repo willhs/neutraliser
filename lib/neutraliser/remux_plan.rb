@@ -116,6 +116,7 @@ module Neutraliser
     def codec_args(index)
       args = ["-c:a:#{index}", @codec_decision[:encoder]]
       args += ["-b:a:#{index}", "#{@codec_decision[:bitrate] / 1000}k"] if @codec_decision[:bitrate]
+      args += ["-sample_fmt:a:#{index}", @codec_decision[:sample_fmt]] if @codec_decision[:sample_fmt]
       args += ["-dialnorm:a:#{index}", @codec_decision[:dialnorm].to_s] if @codec_decision[:dialnorm]
       args
     end
