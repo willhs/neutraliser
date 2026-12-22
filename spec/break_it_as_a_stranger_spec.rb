@@ -198,10 +198,16 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
               '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', film)
       surround = -> { probe(film, 'frame=channels', '-select_streams', 'a:0').count { |line| line.to_i == 6 } }
       expect(surround.call).to be > 50
-      run_cli('--replace', film)
+      before = File.binread(film)
 
-      pending 'research 0012 finding 6: channels are compared as the header gives them, so the downmix passes the check'
-      expect(surround.call).to be > 50
+      # Found while measuring, and by the encode itself where nothing was measured (--fast).
+      [%w[--replace], %w[--replace --fast --allow-dynamic]].each do |flags|
+        out, status = run_cli(*flags, film)
+        expect(out).to include('changes from 2 to 6 channels partway through')
+        expect(status).to eq(0), out
+        expect(File.binread(film) == before).to be(true)
+      end
+      expect(Dir.children(@dir).grep(/_neutraliser_/)).to be_empty
     end
 
     it 'keeps an MKV cover as a cover' do

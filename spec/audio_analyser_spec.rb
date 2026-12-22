@@ -49,7 +49,7 @@ RSpec.describe Neutraliser::AudioAnalyser do
         allow_any_instance_of(Neutraliser::CacheManager).to receive(:load_cached_analysis).and_return(nil)
         allow(Neutraliser::FFmpegWrapper).to receive(:measure_loudness)
           .with('/working/movie.mp4', target_i: profile[:lufs], target_tp: profile[:tp], target_lra: profile[:lra],
-                audio_index: 1)
+                audio_index: 1, opening_channels: 2)
           .and_return(measurement)
 
         expect_any_instance_of(Neutraliser::CacheManager).to receive(:save_analysis)

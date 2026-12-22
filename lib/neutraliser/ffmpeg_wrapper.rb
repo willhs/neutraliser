@@ -62,9 +62,12 @@ module Neutraliser
     # channels is the track's channel count. loudnorm only counts the first six channels, so above that
     # (7.1) the same read also runs ebur128 over every channel and its integrated loudness and peak replace
     # loudnorm's (Measurement#with_all_channels). Left nil, or at six and under, the read is loudnorm alone.
+    #
+    # opening_channels is what the track opens with, given when the file is going to be re-encoded:
+    # raises ChannelChangeError if it gets wider later (#assert_channels_hold).
     def self.measure_loudness(input_path, target_i: -20.0, target_tp: -1.5, target_lra: 12.0, input_args: [],
                               duration: nil, start_offset: nil, audio_index: 0, pre_filter: nil, channels: nil,
-                              track_read: false, layout: nil)
+                              track_read: false, layout: nil, opening_channels: nil)
       loudnorm = "#{loudnorm_params(target_i, target_tp, target_lra)}:print_format=json"
       graph = loudness_graph_args(audio_index, pre_filter, loudnorm, channels, layout)
       cmd = null_sink_cmd(input_path, graph, input_args: input_args,
@@ -74,7 +77,29 @@ module Neutraliser
       _, stderr, status = execute_with_timeout(cmd, ANALYSIS_TIMEOUT, 'Loudness measurement')
       raise FFmpegError.from_run('Measurement', stderr, status) unless status.success?
 
+      assert_channels_hold(stderr, opening_channels)
       read_loudness(stderr, channels)
+    end
+
+    # ffmpeg (7.1) says so when the decoded audio changes shape mid-stream; raises ChannelChangeError when
+    # it got wider than `opening` channels. A nil `opening` asks nothing. Older builds don't log it.
+    def self.assert_channels_hold(stderr, opening)
+      return unless opening.to_i.positive?
+
+      stderr.to_s.scan(/Reconfiguring filter graph because audio parameters changed to \d+ Hz, ([^,\n]+)/) do |layout,|
+        count = layout_channels(layout)
+        raise ChannelChangeError.new(opening, count) if count.nil? || count > opening
+      end
+    end
+
+    NAMED_LAYOUTS = { 'mono' => 1, 'stereo' => 2, 'downmix' => 2, 'quad' => 4, 'hexagonal' => 6, 'octagonal' => 8 }.freeze
+
+    # Channels in ffmpeg's name for a layout ("5.1(side)", "stereo", "3 channels (FL+FR+LFE)"), or nil.
+    def self.layout_channels(name)
+      return name.to_i if name.match?(/\A\d+ channels/)
+
+      numbered = name[/\A\d+(?:\.\d+)+/]
+      numbered ? numbered.split('.').sum(&:to_i) : NAMED_LAYOUTS[name[/\A[a-z]+/]]
     end
 
     # The -map / filter arguments for a loudness read: loudnorm alone, or for a track with channels
@@ -299,6 +324,7 @@ module Neutraliser
                          keep_original: keep_original)
 
       ffmpeg_output = execute_with_progress(remux.argv)
+      assert_channels_hold(ffmpeg_output, primary_track[:channels])
       mode = forced_mode || parse_mode(ffmpeg_output) || Mode::UNKNOWN
       # Rare: loudnorm disagreed with the prediction. A stream-copy remux
       # corrects the record rather than leave a tag that lies.
@@ -326,6 +352,7 @@ module Neutraliser
       remux = remux_plan(source, output_path, loudnorm_filter, codec_decision, stamp, keep_original: keep_original)
 
       ffmpeg_output = execute_with_progress(remux.argv)
+      assert_channels_hold(ffmpeg_output, primary_track[:channels])
       codec_decision.merge(mode: parse_mode(ffmpeg_output) || Mode::DYNAMIC)
     end
 
@@ -621,6 +648,8 @@ module Neutraliser
                          :pin_sample_rate,
                          :parse_loudnorm_json,
                          :loudness_graph_args,
+                         :assert_channels_hold,
+                         :layout_channels,
                          :read_loudness,
                          :parse_read_seconds,
                          :parse_ebur128_summary,

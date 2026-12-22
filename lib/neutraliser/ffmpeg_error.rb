@@ -65,6 +65,16 @@ module Neutraliser
     end
   end
 
+  # The track has more channels later on than it opens with (a broadcast recording going from stereo
+  # to 5.1). An encoder is set up once, from the opening, so ffmpeg mixes the rest down to fit and
+  # exits 0. Not an ffmpeg failure: the file is left alone.
+  class ChannelChangeError < StandardError
+    def initialize(from, to)
+      super("the audio track changes from #{from} to #{to || 'more'} channels partway through, " \
+            "and re-encoding would mix it all down to #{from}")
+    end
+  end
+
   # ffmpeg or ffprobe isn't installed: nothing can run, so this ends the run
   # with one message instead of failing every file the same way.
   class FFmpegNotFoundError < StandardError; end

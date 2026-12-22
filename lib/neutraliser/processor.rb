@@ -311,6 +311,10 @@ module Neutraliser
       end
     rescue DiskGuard::Abort
       raise
+    rescue ChannelChangeError => e
+      log "  Channel change (#{e.message}), skipping"
+      left = LeftRecord.for(:channel_change, @profile, message: e.message, recipe: @recipe)
+      record_outcome(file_path, FileResult.skipped(file_path, :channel_change, message: e.message, left: left))
     rescue StandardError => e
       log "  #{FileResult.error_label(e)}: #{e.message}"
       record_outcome(file_path, FileResult.from_error(file_path, e))

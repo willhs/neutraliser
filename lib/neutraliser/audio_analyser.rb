@@ -44,6 +44,7 @@ module Neutraliser
         target_tp: profile[:tp],
         target_lra: profile[:lra],
         audio_index: source.primary_track[:index],
+        opening_channels: source.primary_track[:channels],
         **Measurement.side_channels(source.primary_track)
       )
 
