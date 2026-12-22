@@ -1,0 +1,255 @@
+require 'spec_helper'
+require 'fileutils'
+require 'open3'
+require 'stringio'
+require_relative 'support/dolby_vision_box'
+
+# Bugs found by trying to break the tool as a stranger would (docs/research/0012-break-it-as-a-stranger).
+# Each example states the behaviour we want and is expected to fail today. The setup and its checks come
+# before the `pending` line, so an example can only be pending for the bug it names; when a fix makes one
+# pass, RSpec reports it as fixed and the `pending` line comes out.
+RSpec.describe 'Breaking it as a stranger would (research 0012)' do
+  around do |example|
+    Dir.mktmpdir do |dir|
+      @dir = File.realpath(dir)
+      example.run
+    end
+  end
+
+  def at(name) = File.join(@dir, name)
+
+  # [output, exit status] of the real CLI.
+  def run_cli(*args)
+    out = StringIO.new
+    real = [$stdout, $stderr]
+    $stdout = $stderr = out
+    status = 0
+    begin
+      Neutraliser::CLI.start(['process', *args])
+    rescue SystemExit => e
+      status = e.status
+    end
+    [out.string, status]
+  ensure
+    $stdout, $stderr = real
+  end
+
+  def run!(*cmd)
+    out, status = Open3.capture2e(*cmd)
+    raise "#{cmd.first(3).join(' ')} failed: #{out}" unless status.success?
+
+    out
+  end
+
+  def ffmpeg!(*args) = run!('ffmpeg', '-v', 'error', '-y', *args)
+
+  def probe(path, entries, *args)
+    run!('ffprobe', '-v', 'error', *args, '-show_entries', entries, '-of', 'csv=p=0', path).split
+  end
+
+  def quiet_noise = 'anoisesrc=color=pink:amplitude=0.03:sample_rate=48000'
+
+  # A quiet clip: far enough under target that a run always has something to do.
+  def clip(name, seconds: 4, audio: %w[-c:a aac], video: %w[-c:v libx264 -preset ultrafast])
+    ffmpeg!('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=25', '-f', 'lavfi', '-i', quiet_noise,
+            '-t', seconds.to_s, *video, *audio, at(name))
+    at(name)
+  end
+
+  def duration(path) = Neutraliser::Source.new(path).duration
+
+  context 'when no media is needed' do
+    # rm_rf on whatever folder the user names. demo/README says "wiped"; --help and the script's header don't.
+    %w[run ab].each do |script|
+      it "demo/#{script}.rb leaves what was already in --work-dir alone" do
+        FileUtils.mkdir_p([at('empty-library'), at('my-folder')])
+        File.write(at('my-folder/holiday.txt'), 'mine')
+        Open3.capture2e(RbConfig.ruby, File.expand_path("../demo/#{script}.rb", __dir__),
+                        '--source', at('empty-library'), '--work-dir', at('my-folder'))
+
+        pending 'research 0012 finding 3: the demo scripts rm_rf the --work-dir they are given'
+        expect(File.exist?(at('my-folder/holiday.txt'))).to be(true)
+      end
+    end
+
+    it '--lock-file refuses a file that is not a lock file' do
+      File.binwrite(at('film.mkv'), 'a whole film')
+      run_cli('--dry-run', '--lock-file', at('film.mkv'), at('missing.mkv'))
+
+      pending 'research 0012 finding 4: RunLock truncates whatever file it is pointed at'
+      expect(File.binread(at('film.mkv'))).to eq('a whole film')
+    end
+
+    it 'keeps what two runs over one folder each recorded in the sidecar' do
+      %w[a.avi b.avi].each { |name| File.write(at(name), name) }
+      profile = Neutraliser::Profiles.get_profile('livingroom')
+      first = Neutraliser::SkipDecider.new(@dir)
+      second = Neutraliser::SkipDecider.new(@dir)
+      first.mark_processed(at('a.avi'), profile)
+      second.mark_processed(at('b.avi'), profile)
+      later = Neutraliser::SkipDecider.new(@dir)
+      expect(later.current_entry(at('b.avi'))).to include('profile' => 'livingroom')
+
+      pending 'research 0012 finding 10: each run writes the whole sidecar from the copy it read at the start'
+      expect(later.current_entry(at('a.avi'))).to include('profile' => 'livingroom')
+    end
+
+    it 'treats a sidecar that is JSON of the wrong shape as unreadable, not as a reason to fail' do
+      File.write(at('.neutraliser'), '[]')
+      File.write(at('film.mkv'), 'x')
+
+      pending 'research 0012 finding 13: only a parse error is rescued, so every file in the folder fails'
+      expect(Neutraliser::SkipDecider.new(@dir).current_entry(at('film.mkv'))).to be_nil
+    end
+  end
+
+  context 'with real media', :real_ffmpeg do
+    before { skip 'ffmpeg/ffprobe not available on PATH' unless system('which ffmpeg ffprobe > /dev/null 2>&1') }
+
+    # What ffmpeg itself does with these differs by release, and they were only reproduced on 7.1.
+    def only_on_recent_ffmpeg
+      version = Neutraliser::FFmpegWrapper.version
+      skip 'reproduced on ffmpeg 7.1 only' if version && (version <=> [7, 1]).negative?
+    end
+
+    it 'keeps the Dolby Vision configuration of an MP4 on --replace' do
+      only_on_recent_ffmpeg
+      skip 'this ffmpeg has no libx265' unless run!('ffmpeg', '-v', 'error', '-encoders').include?('libx265')
+      path = clip('film.mp4', video: %w[-pix_fmt yuv420p10le -c:v libx265 -tag:v hvc1 -x265-params log-level=none])
+      DolbyVisionBox.add(path)
+      dolby_vision = -> { probe(path, 'stream_side_data=dv_profile', '-select_streams', 'v:0').join }
+      expect(dolby_vision.call).to include('8')
+      out, status = run_cli('--replace', path)
+      expect(status).to eq(0), out
+      expect(out).to include('Replaced:')
+
+      pending "research 0012 finding 1: ffmpeg writes dvcC/dvvC only under '-strict unofficial', and nothing checks for it"
+      expect(dolby_vision.call).to include('8')
+    end
+
+    it 'does not overwrite a _normalized file it did not make' do
+      film = clip('film.mkv')
+      theirs = clip('film_normalized.mkv', seconds: 2)
+      before = File.binread(theirs)
+      out, = run_cli(film)
+      expect(out).to include('Processing:')
+
+      pending 'research 0012 finding 2: copy mode renames over any film_normalized.mkv, whoever made it'
+      expect(File.binread(theirs) == before).to be(true)
+    end
+
+    it 'does not discard a file swapped in while --local-stage copies the output back' do
+      film = clip('film.mkv')
+      upgrade = clip('upgrade.mkv', seconds: 8)
+      allow(IO).to receive(:copy_stream).and_wrap_original do |copy, from, to, *rest|
+        copy.call(from, to, *rest).tap do
+          copying_back = to.respond_to?(:path) && File.dirname(to.path) == @dir
+          File.rename(upgrade, film) if copying_back && File.exist?(upgrade)
+        end
+      end
+      run_cli('--replace', '--local-stage', film)
+      expect(File.exist?(upgrade)).to be(false)
+
+      pending 'research 0012 finding 5: "has the source changed?" is asked before the copy back, not after it'
+      expect(duration(film)).to be_within(0.5).of(8)
+    end
+
+    it 'does not flatten the 5.1 part of a track that starts in stereo' do
+      only_on_recent_ffmpeg
+      parts = { 2 => '192k', 6 => '384k' }.map do |channels, rate|
+        ffmpeg!('-f', 'lavfi', '-i', quiet_noise, '-t', '3', '-ac', channels.to_s, '-c:a', 'ac3', '-b:a', rate, at("#{channels}.ac3"))
+        File.binread(at("#{channels}.ac3"))
+      end
+      File.binwrite(at('both.ac3'), parts.join)
+      film = at('film.mkv')
+      ffmpeg!('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=25:duration=6', '-i', at('both.ac3'),
+              '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', film)
+      surround = -> { probe(film, 'frame=channels', '-select_streams', 'a:0').count { |line| line.to_i == 6 } }
+      expect(surround.call).to be > 50
+      run_cli('--replace', film)
+
+      pending 'research 0012 finding 6: channels are compared as the header gives them, so the downmix passes the check'
+      expect(surround.call).to be > 50
+    end
+
+    it 'keeps an MKV cover as a cover' do
+      only_on_recent_ffmpeg
+      bare = clip('bare.mkv')
+      ffmpeg!('-f', 'lavfi', '-i', 'color=red:s=200x300', '-frames:v', '1', at('cover.jpg'))
+      film = at('film.mkv')
+      ffmpeg!('-i', bare, '-map', '0', '-c', 'copy', '-attach', at('cover.jpg'), '-metadata:s:t', 'mimetype=image/jpeg',
+              '-metadata:s:t', 'filename=cover.jpg', film)
+      expect(Neutraliser::Source.new(film)).to be_attached_picture
+      out, = run_cli('--replace', film)
+      expect(out).to include('Replaced:')
+
+      pending 'research 0012 finding 7: the cover comes out as a one-frame video track'
+      expect(Neutraliser::Source.new(film)).to be_attached_picture
+    end
+
+    it 'looks again at a finished file that has since been replaced, under --resume' do
+      film = clip('film.mkv')
+      run_cli('--replace', '--resume', @dir)
+      expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+      clip('film.mkv', seconds: 6)
+      expect(Neutraliser::Source.new(film).stamp).to be_nil
+      run_cli('--replace', '--resume', @dir)
+
+      pending 'research 0012 finding 8: the run manifest records no size or mtime, so the new file counts as finished'
+      expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+    end
+
+    it 'makes a new copy when the original has been replaced since the last one' do
+      film = clip('film.mkv')
+      run_cli(film)
+      expect(duration(at('film_normalized.mkv'))).to be_within(0.5).of(4)
+      clip('film.mkv', seconds: 8)
+      run_cli(film)
+
+      pending 'research 0012 finding 9: any finished copy counts, whichever version of the film it came from'
+      expect(duration(at('film_normalized.mkv'))).to be_within(0.5).of(8)
+    end
+
+    # Milliseconds from the first video frame to the start of a tone that begins at 1 s.
+    def tone_onset_ms(path)
+      video = probe(path, 'packet=pts_time', '-select_streams', 'v:0', '-read_intervals', '%+1').map(&:to_f).min
+      pcm, = Open3.capture2('ffmpeg', '-v', 'error', '-copyts', '-i', path, '-map', '0:a:0', '-ac', '1', '-ar', '48000',
+                            '-af', 'aresample=async=1:first_pts=0', '-f', 'f32le', '-', binmode: true)
+      samples = pcm.unpack('e*').map(&:abs)
+      loud = samples.max * 0.3
+      ((samples.index { |sample| sample > loud } / 48_000.0) - video) * 1000
+    end
+
+    it 'keeps an AVI with MP3 audio in sync' do
+      only_on_recent_ffmpeg
+      film = at('film.avi')
+      ffmpeg!('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=25:duration=5', '-f', 'lavfi', '-i',
+              "sine=f=1000:d=5:r=48000,volume='if(gte(t,1),0.05,0.0005)':eval=frame", '-c:v', 'mpeg4', '-c:a', 'libmp3lame', film)
+      before = tone_onset_ms(film)
+      out, = run_cli('--replace', film)
+      expect(out).to include('Replaced:')
+
+      pending 'research 0012 finding 11: AVI keeps no encoder delay, so each pass moves the audio about 23 ms later'
+      expect(tone_onset_ms(film)).to be_within(5).of(before)
+    end
+
+    it 'keeps 16-bit FLAC at 16 bits' do
+      only_on_recent_ffmpeg
+      film = clip('film.mkv', audio: %w[-c:a flac -sample_fmt s16])
+      bits = -> { probe(film, 'stream=bits_per_raw_sample', '-select_streams', 'a:0').first.to_i }
+      expect(bits.call).to eq(16)
+      run_cli('--replace', film)
+
+      pending 'research 0012 finding 12: the encoder picks 24 bits, which about doubles the track'
+      expect(bits.call).to eq(16)
+    end
+
+    it 'processes a file whose name leaves no room for the temp suffix' do
+      film = clip("#{'x' * 230}.mkv")
+      run_cli('--replace', film)
+
+      pending 'research 0012 finding 14: the temp name adds 30 bytes, so names over 225 bytes fail after a full measure'
+      expect(Neutraliser::Source.new(film).stamp).not_to be_nil
+    end
+  end
+end

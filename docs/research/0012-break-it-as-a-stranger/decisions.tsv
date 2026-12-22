@@ -1,0 +1,11 @@
+ts	phase	decision	why	evidence	result
+2026-12-22T14:46:00Z	frame	Investigation playbook at size L: an "are we sure" question, answered by running it	The task asks for a report plus tests and puts fixes in a separate task	research.md	note, specs and a repro script; no fix
+2026-12-22T14:47:00Z	premise	Checked that the branch equals public main, and read the November reviews first	Their fixes are on main, so repeating them would find nothing	git rev-list origin/main...HEAD; docs/research/pre-release-review-2026-11.md	0 commits apart; attacked what those reviews did not
+2026-12-22T14:48:00Z	readme	Cloned from GitHub with its own HOME and gem folder	A newcomer has none of this machine's setup	research.md "The README, word for word"	every command tried worked; gaps listed
+2026-12-22T14:51:00Z	attack	Aimed at what output_mismatch does not compare, and at files touched besides the film	Reading the check showed it counts streams and nothing more about video	lib/neutraliser/file_manager.rb output_mismatch	findings 1, 2, 4, 6, 7
+2026-12-22T14:51:00Z	attack	Dropped the damaged-audio case	The clip was skipped as peak-limited, so it proved nothing	lab run B7	INCONCLUSIVE, not claimed
+2026-12-22T14:52:00Z	attack	Did not start Docker Desktop	It was off; starting it changes the machine for a route research 0001 covered	docker info: cannot connect to the daemon	recorded as not verified
+2026-12-22T14:59:00Z	specs	Setup and its checks come before each pending line	Otherwise a broken fixture would look like the expected failure	spec/break_it_as_a_stranger_spec.rb	15 pending, each failing on the claimed assertion
+2026-12-22T14:59:00Z	specs	Five specs skip on ffmpeg older than 7.1	A pending example that passes fails CI, and 4.2 could not be run here	only_on_recent_ffmpeg	CI on 4.2.2 skips them
+2026-12-22T15:00:00Z	report	Low findings get a script rather than specs	They are choices as much as bugs; a reproducible command is what the task asks for	repro.sh	findings 15 to 21 reproduced in 12 s
+2026-12-22T15:00:00Z	report	Filed no new tasks	A fix task and a task for what the public repo shows already exist	Steady project list	none needed
