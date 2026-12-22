@@ -29,9 +29,11 @@ module Neutraliser
 
     # source: the Source being rewritten. container: what the output really is (see
     # FFmpegWrapper.output_container). mdta: whether an MP4 may take the stamp as mdta keys.
-    # covers: MKV cover art extracted to files (see .cover_args).
-    def initialize(source, output_path, container:, mdta:, filter:, codec_decision:, stamp:, keep_original:, covers: [])
+    # covers: MKV cover art extracted to files (see .cover_args). faststart: the source's index is at the front.
+    def initialize(source, output_path, container:, mdta:, filter:, codec_decision:, stamp:, keep_original:, covers: [],
+                   faststart: false)
       @covers = covers
+      @faststart = faststart
       @source = source
       @output_path = output_path
       @container = container
@@ -47,11 +49,13 @@ module Neutraliser
     # keep arbitrary keys at container level, and only with use_metadata_tags; their
     # stream-level copy is silently dropped. mdta: false leaves that flag off, and the
     # muxer then drops the stamp altogether.
-    def self.stamp_args(stamp, container, output_index, mdta: true)
+    # faststart: keep a web-ready MP4's index at the front. One -movflags only: a second replaces the first.
+    def self.stamp_args(stamp, container, output_index, mdta: true, faststart: false)
       args = stamp.to_tags.flat_map do |key, value|
         ["-metadata:s:a:#{output_index}", "#{key}=#{value}", '-metadata', "#{key}=#{value}"]
       end
-      args += ['-movflags', '+use_metadata_tags'] if mdta && FFmpegWrapper::MP4_FAMILY.include?(container)
+      flags = [('+use_metadata_tags' if mdta), ('+faststart' if faststart)].compact
+      args += ['-movflags', flags.join] if flags.any? && FFmpegWrapper::MP4_FAMILY.include?(container)
       args
     end
 
@@ -90,7 +94,7 @@ module Neutraliser
 
     # The stamp's tags for this plan's output (a different stamp for a restamp).
     def stamp_args(stamp)
-      self.class.stamp_args(stamp, container, layout.normalised.index, mdta: @mdta)
+      self.class.stamp_args(stamp, container, layout.normalised.index, mdta: @mdta, faststart: @faststart)
     end
 
     private

@@ -295,7 +295,27 @@ module Neutraliser
       container = output_container(source, output_path)
       RemuxPlan.new(source, output_path, container: container, mdta: mp4_mdta_safe?(source, container), filter: filter,
                                          codec_decision: codec_decision, stamp: stamp, keep_original: keep_original,
-                                         covers: covers)
+                                         covers: covers, faststart: faststart?(source.path))
+    end
+
+    # An MP4 prepared for web playback has its index (moov) ahead of its media (mdat), so it starts before
+    # it has all arrived. Reads the top-level box headers only; false for anything that isn't that.
+    def self.faststart?(path)
+      File.open(path, 'rb') do |file|
+        while (header = file.read(8)) && header.bytesize == 8
+          size, type = header.unpack('Na4')
+          return type == 'moov' if %w[moov mdat].include?(type)
+
+          # A size of 1 means the real one follows in eight more bytes.
+          rest = size == 1 ? file.read(8).to_s.unpack1('Q>').to_i - 16 : size - 8
+          return false if rest.negative?
+
+          file.seek(rest, IO::SEEK_CUR)
+        end
+      end
+      false
+    rescue SystemCallError
+      false
     end
 
     # Yields [cover, file] for each cover art an MKV rewrite has to attach again (RemuxPlan.cover_args),
@@ -637,7 +657,7 @@ module Neutraliser
           'ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', path,
           '-map', '0', '-c', 'copy', *experimental,
           *(RemuxPlan.cover_args(covers, written.stream_counts[:attachment]) if covers.any?),
-          '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta),
+          '-map_metadata', '0', *RemuxPlan.stamp_args(stamp, container, output_index, mdta: mdta, faststart: faststart?(path)),
           *RemuxPlan.container_args(container, temp), temp
         ]
         _, stderr, status = execute_with_timeout(cmd, NORMALIZATION_TIMEOUT, 'Restamp')
@@ -695,6 +715,7 @@ module Neutraliser
                          :restamp,
                          :remux_plan,
                          :with_cover_files,
+                         :faststart?,
                          :carry_dialnorm,
                          :source_dialnorm,
                          :execute_with_progress

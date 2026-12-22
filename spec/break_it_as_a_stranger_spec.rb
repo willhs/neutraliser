@@ -356,6 +356,32 @@ RSpec.describe 'Breaking it as a stranger would (research 0012)' do
       expect(File.stat(at('film_normalized.mkv')).mode & 0o777).to eq(0o600)
     end
 
+    # The order of an MP4's top-level boxes.
+    def boxes(path)
+      data = File.binread(path)
+      names = []
+      at = 0
+      while at < data.bytesize
+        size, name = data.byteslice(at, 8).unpack('Na4')
+        names << name
+        break if size < 8
+
+        at += size
+      end
+      names & %w[moov mdat]
+    end
+
+    it 'keeps a web-ready MP4 web-ready, and does not move the index of one that was not' do
+      web = clip('web.mp4', video: %w[-c:v libx264 -preset ultrafast -movflags +faststart])
+      plain = clip('plain.mp4')
+      expect([boxes(web), boxes(plain)]).to eq([%w[moov mdat], %w[mdat moov]])
+
+      [web, plain].each { |film| run_cli('--replace', film) }
+
+      expect([boxes(web), boxes(plain)]).to eq([%w[moov mdat], %w[mdat moov]])
+      expect(Neutraliser::Source.new(web).stamp).not_to be_nil
+    end
+
     it 'processes a file whose name leaves no room for the temp suffix' do
       film = clip("#{'x' * 230}.mkv")
       run_cli('--replace', film)
