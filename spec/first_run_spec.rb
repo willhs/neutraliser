@@ -220,6 +220,11 @@ RSpec.describe 'The first run' do
     end
 
     it 'levels what the printed remux command makes' do
+      version = Neutraliser::FFmpegWrapper.version
+      # CI's static ffmpeg 4.2.2 build segfaults inside libavformat/mpegts.c right after SDT tag 0x48
+      # on every .ts/.m2ts input, including ffprobe and `-f null -`.
+      skip 'ffmpeg < 4.3: CI static 4.2.2 segfaults reading MPEG-TS SDT (tag 0x48)' if version && (version <=> [4, 3]).negative?
+
       command = Neutraliser::VideoFiles.remux_hint(quiet_clip('My Show.ts'))[/ffmpeg .*/]
 
       out, status = Open3.capture2e("#{command} -v error", chdir: '/')
