@@ -32,7 +32,7 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
 ### Key Discoveries
 - `.manager.toml` only sets `docs_fragments = true`; no `test_affected` or `requires_commands`.
 - `bundle exec rubocop` passes (0 offenses, ~6.4 s); `bundle exec rspec --tag '~real_ffmpeg'` passes (736 examples, 0 failures, ~5.6 s); sequential full `bundle exec rspec` exceeds 3 minutes under load because 20 `:real_ffmpeg` spec files run serially.
-- `spec/no_private_details_spec.rb` requires a trailing `/` on the NAS volume regex and omits USB share mounts (`/share/USB...`) and generic RFC1918 private IPs; as a result, `docs/research/library-baseline-2026-10.md` still contains `/volume1` and `/share/USB3-2/` on lines 25, 28, 41–42, 46, 48, 103, 107, 120, 135, 140, 144.
+- `spec/no_private_details_spec.rb` requires a trailing `/` on the NAS volume regex and omits USB share mounts and generic RFC1918 private IPs; as a result, `docs/research/library-baseline-2026-10.md` and `docs/research/office-s03-volume-spread-2026-11.md` still contained bare NAS volume and USB share paths.
 - Repeated mistakes without structural checks:
   1. Private NAS/USB paths & RFC1918 IPs (`0a2c98f~1`, `fd0cfdc~1`)
   2. Re-tracking gitignored files like `spec/examples.txt` (`32596d8`)
@@ -93,24 +93,24 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
 ## Phase 2: Repeated-Mistake Structural Checks & Historical Proof
 
 ### Tasks
-- [ ] Scrub residual private volume/USB paths in `docs/research/library-baseline-2026-10.md` and commit as its own commit.
-- [ ] Tighten `spec/no_private_details_spec.rb` (optional trailing `/` on NAS volume regex, USB share prefix, generic RFC1918 private IPv4 with localhost/RFC 5737 allowlist).
-- [ ] Extend `spec/docs_lint_spec.rb`:
+- [x] Scrub residual private volume/USB paths in `docs/research/library-baseline-2026-10.md` and commit as its own commit.
+- [x] Tighten `spec/no_private_details_spec.rb` (optional trailing `/` on NAS volume regex, USB share prefix, generic RFC1918 private IPv4 with localhost/RFC 5737 allowlist).
+- [x] Extend `spec/docs_lint_spec.rb`:
   - Check all relative internal `.md` links across `docs/**/*.md` (excluding templates & fenced code blocks).
   - Check every Thor `option` in `lib/neutraliser/cli.rb` appears as `--<flag>` in `README.md`.
-- [ ] Create `spec/repo_hygiene_spec.rb` checking:
+- [x] Create `spec/repo_hygiene_spec.rb` checking:
   - No tracked gitignored files (`git ls-files -ci --exclude-standard`).
   - No `dotenv` in `Gemfile`, `Gemfile.lock`, `neutraliser.gemspec`, or `lib/`.
   - No unsafe shell execution (`system(`, `exec(`, backticks, `%x`, single-string `Open3`) in `lib/` or `demo/`.
   - No direct `File.write` or `File.open(..., 'w'|'wb'|File::TRUNC)` in `lib/neutraliser/` outside `FileManager`.
   - `.rubocop_todo.yml` total `# Offense count:` does not exceed current baseline.
   - Every `lib/` call site of `measure_loudness` passes `channels:`.
-- [ ] Add unit check in `spec/ffmpeg_wrapper_spec.rb` verifying `-drc_scale 0` precedes `-i` on all audio-decoding FFmpeg commands (`measure_loudness`, `read_ebur128`, `quick_loudness_sample`, `apply_normalization`, `apply_normalization_single_pass`).
-- [ ] Run a reproducible verification script proving each check fails on its historical bad commit (`0a2c98f~1`, `fd0cfdc~1`, `32596d8`, `c495529~1`, `20aa094~1`, `36811f5~1`, `c8cf190~1`, `9ab735a~1`, `f1ce866`, `0acf661~1`, `71efbd7~1`) and save evidence under `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/historical-checks.txt`.
+- [x] Add unit check in `spec/ffmpeg_wrapper_spec.rb` verifying `-drc_scale 0` precedes `-i` on all audio-decoding FFmpeg commands (`measure_loudness`, `read_ebur128`, `quick_loudness_sample`, `apply_normalization`, `apply_normalization_single_pass`).
+- [x] Run a reproducible verification script proving each check fails on its historical bad commit (`0a2c98f~1`, `fd0cfdc~1`, `32596d8`, `c495529~1`, `20aa094~1`, `36811f5~1`, `c8cf190~1`, `9ab735a~1`, `f1ce866`, `0acf661~1`, `71efbd7~1`) and save evidence under `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/historical-checks.txt`.
 
 ### Success Criteria
-- [ ] Run: `bundle exec rspec spec/no_private_details_spec.rb spec/docs_lint_spec.rb spec/repo_hygiene_spec.rb spec/ffmpeg_wrapper_spec.rb` — 0 failures.
-- [ ] Evidence file `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/historical-checks.txt` shows every check failing on its old bad commit.
+- [x] Run: `bundle exec rspec spec/no_private_details_spec.rb spec/docs_lint_spec.rb spec/repo_hygiene_spec.rb spec/ffmpeg_wrapper_spec.rb` — 0 failures.
+- [x] Evidence file `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/historical-checks.txt` shows every check failing on its old bad commit.
 
 ---
 

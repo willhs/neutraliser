@@ -132,4 +132,36 @@ RSpec.describe 'docs/ lint' do
     expect(broken).to be_empty, "Broken links in docs/index.md: #{broken.join(', ')}"
     expect(orphans).to be_empty, "Orphaned docs missing from docs/index.md: #{orphans.join(', ')}"
   end
+
+  it 'has no broken relative markdown links inside docs/' do
+    checked = doc_files.reject { |rel| rel.start_with?('docs/meta/templates/', 'docs/index.d/') }
+    broken = checked.flat_map do |rel|
+      in_fence = false
+      File.readlines(File.join(root, rel)).each_with_index.flat_map do |line, idx|
+        if line.strip.start_with?('```')
+          in_fence = !in_fence
+          next []
+        end
+        next [] if in_fence
+
+        line.scan(/\]\(([^)#]+\.md)(?:#[^)]*)?\)/).flatten.filter_map do |target|
+          next if target.start_with?('http://', 'https://')
+
+          resolved = File.expand_path(target, File.dirname(File.join(root, rel)))
+          "#{rel}:#{idx + 1} -> #{target}" unless File.file?(resolved)
+        end
+      end
+    end
+
+    expect(broken).to be_empty, "Broken internal doc links:\n#{broken.join("\n")}"
+  end
+
+  it 'documents every CLI option from lib/neutraliser/cli.rb in README.md' do
+    readme = File.read(File.join(root, 'README.md'))
+    cli_source = File.read(File.join(root, 'lib/neutraliser/cli.rb'))
+    options = cli_source.scan(/^\s*(?:class_)?option\s+:([a-z0-9_]+)/).flatten.uniq
+    missing = options.reject { |opt| readme.include?("--#{opt.tr('_', '-')}") }
+
+    expect(missing).to be_empty, "CLI options missing from README.md: #{missing.map { |o| "--#{o.tr('_', '-')}" }.join(', ')}"
+  end
 end

@@ -905,6 +905,38 @@ RSpec.describe 'Neutraliser::FFmpegWrapper timeouts' do
     expect(seen_timeout).to be >= Neutraliser::FFmpegWrapper::NORMALIZATION_TIMEOUT
   end
 
+  # Mistake: AC-3/E-AC-3 decode baked in stream DRC until -drc_scale 0 was added before -i (71efbd7).
+  it 'places -drc_scale 0 before -i on every audio-decoding ffmpeg command' do
+    commands = []
+    ok = instance_double(Process::Status, success?: true)
+    loudnorm_err = '{"input_i":"-20.0","input_tp":"-2.0","input_lra":"7.0","input_thresh":"-30.0","target_offset":"0.0"}'
+    ebur_err = "Summary:\n  Integrated loudness:\n    I:         -20.0 LUFS\n    Threshold: -30.0 LUFS\n  Loudness range:\n    LRA:         7.0 LU\n  True peak:\n    Peak:       -2.0 dBFS\n"
+    allow(Neutraliser::FFmpegWrapper).to receive(:execute_with_timeout) do |cmd, _timeout, op|
+      commands << [op, cmd]
+      ['', op == 'Level check' ? ebur_err : loudnorm_err, ok]
+    end
+    allow(Neutraliser::FFmpegWrapper).to receive(:source_dialnorm).and_return(nil)
+
+    source = ProbeFixture.source('/tmp/film.mkv', audio: [ProbeFixture.audio(codec: 'ac3', channels: 6, layout: '5.1', bit_rate: 384_000)])
+    measured = Neutraliser::Measurement.new(input_i: -24.0, input_tp: -6.0, input_lra: 7.0, input_thresh: -34.0, target_offset: 0.0)
+    profile = Neutraliser::Profiles::LIVING_ROOM.merge(name: 'livingroom')
+
+    Neutraliser::FFmpegWrapper.measure_loudness('/tmp/film.mkv', channels: 6)
+    Neutraliser::FFmpegWrapper.read_ebur128('/tmp/film.mkv', audio_index: 0)
+    Neutraliser::FFmpegWrapper.quick_loudness_sample(source)
+    Neutraliser::FFmpegWrapper.apply_normalization(source, '/tmp/out.mkv', measured, profile)
+    Neutraliser::FFmpegWrapper.apply_normalization_single_pass(source, '/tmp/out.mkv', profile)
+
+    expect(commands.size).to eq(5)
+    commands.each do |op, cmd|
+      drc_idx = cmd.index('-drc_scale')
+      input_idx = cmd.index('-i')
+      expect(drc_idx).not_to be_nil, "#{op} missing -drc_scale: #{cmd.join(' ')}"
+      expect(cmd[drc_idx + 1]).to eq('0'), "#{op} expected -drc_scale 0"
+      expect(drc_idx).to be < input_idx, "#{op} must place -drc_scale 0 before -i"
+    end
+  end
+
   describe '.env_timeout' do
     after { ENV.delete('NEUTRALISER_ANALYSIS_TIMEOUT') }
 
