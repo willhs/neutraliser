@@ -22,10 +22,10 @@ Reproduce: `docs/research/library-baseline-2026-10.py RAW_DIR` (the join and eve
 The task's notes held up, with these corrections:
 
 - **"797 failed" counts failure records, not files.** 343 were timeouts that a later retry completed, 445 were `not_writable`-style permission errors, 6 subtitles, 3 other. One status per file (a file's last `done`, else its last record) leaves **323 files that never succeeded**: 318 permission, 3 subtitle, 1 file missing, 1 AC-3 probe error. See [Failures](#failures).
-- **"2,026 / 3,208 dynamic (63%)" is right as records** (2,026 Dynamic + 1,182 Linear `done`, all `/vol-1/media/tv`, none of the movies). As a share of today's 7,011 TV files on `/volume1` it is 29%.
+- **"2,026 / 3,208 dynamic (63%)" is right as records** (2,026 Dynamic + 1,182 Linear `done`, all `/vol-1/media/tv`, none of the movies). As a share of today's 7,011 TV files on `/vol-1` it is 29%.
 - **The CLI's `report` cannot see any of it.** The Aug run wrote no `NEUTRALISER_*` stamps, so `report` calls those files `untouched`. Dynamic and flattened files are findable only through the Aug manifests.
 - **The `.loudnorm_*.json` sidecars were not needed.** The manifests carry the same mode (`normalization_type`) and failure message, and the sidecars hold measurements, not outcomes.
-- **The sweep is not running.** The driver's status file says `stopped (signal)` on 2026-11-01 02:42, and `/volume1` TV has 6 stamped files out of 7,011 (the "backlog sweep is back on" status of 2026-10-28 got that far).
+- **The sweep is not running.** The driver's status file says `stopped (signal)` on 2026-11-01 02:42, and `/vol-1` TV has 6 stamped files out of 7,011 (the "backlog sweep is back on" status of 2026-10-28 got that far).
 - The retired shell fork's `skip_tp_capped` and `mode` are in `manifest.jsonl` only from some point in its run: 364 `done` rows have no `mode` at all.
 
 ## Where the library stands now (report stamps)
@@ -38,14 +38,14 @@ The task's notes held up, with these corrections:
 | `/vol-1/media/movies` | 816 | 0 | 0 | 0 | 816 |
 | `/vol-2/media/tv` | 672 | 165 | 0 | 0 | 507 |
 | `/vol-2/media/movies` | 34 | 7 | 0 | 0 | 27 |
-| `/share/USB3-2/TV Shows` | 1,253 | 0 | 39 | 0 | 1,214 |
-| `/share/USB3-2/Movies` | 0 | | | | |
+| `/media/usb-drive/TV Shows` | 1,253 | 0 | 39 | 0 | 1,214 |
+| `/media/usb-drive/Movies` | 0 | | | | |
 | **Total** | **9,786** | **178** | **39** | **0** | **9,569** |
 
 - **No stamped file is dynamic**: the goal's "no new dynamic-mode files" holds for everything the CLI has written. All 217 stamps are `livingroom`, version 0.1.0.
-- 98% of files carry no stamp, so "untouched" mixes four different things; the next table splits them for `/volume1`.
+- 98% of files carry no stamp, so "untouched" mixes four different things; the next table splits them for `/vol-1`.
 
-## `/volume1` by what recorded each file
+## `/vol-1` by what recorded each file
 
 Joins the report (stamp), the Aug CLI manifests (one status per file) and `manifest.jsonl` (the shell fork's, final row per path). A path that moved or was replaced since (the HEVC campaign) shows as no record.
 
@@ -100,11 +100,11 @@ By record (797) and by file (323 never succeeded):
 | AC-3 probe ("low score of 25") | 2 | 1 | |
 | file missing | 1 | 1 | The Office S03 |
 
-The listed show folders are now `drwxrwxrwx` on `/volume1`, so the ACL fix may already have happened; nothing was written to prove it (read-only run), so writability needs checking when the writes begin. The subtitle failures are the "known unfixable" kind. Failure messages are ffmpeg's full stream dump, so the class comes from a keyword match in the script.
+The listed show folders are now `drwxrwxrwx` on `/vol-1`, so the ACL fix may already have happened; nothing was written to prove it (read-only run), so writability needs checking when the writes begin. The subtitle failures are the "known unfixable" kind. Failure messages are ffmpeg's full stream dump, so the class comes from a keyword match in the script.
 
 ## neutralise.sh (shell fork) manifests
 
-`manifest.jsonl` (`/volume1`) 2,941 rows, plus the three USB3-2 batch manifests (94 rows).
+`manifest.jsonl` (`/vol-1`) 2,941 rows, plus the three USB-drive batch manifests (94 rows).
 
 | File | done | skip_tol | skip_tp_capped | skip_codec | fail_measure | skip_object_audio |
 |---|---:|---:|---:|---:|---:|---:|
@@ -117,7 +117,7 @@ No row is `dynamic`: the fork's own constant-gain modes only. The 364 rows with 
 
 ### Tag-stripped files (~400 per the notes)
 
-The fork's per-stream metadata fix landed 2026-10-08 and the notes say 400 `done` files precede it; the manifest has no timestamps, so the exact set cannot be cut. The 364 mode-less `done` rows are the core, and 446 is the ceiling for `/volume1`. Of the 446 `done` paths, 327 are still on disk (the other 119 were replaced or moved).
+The fork's per-stream metadata fix landed 2026-10-08 and the notes say 400 `done` files precede it; the manifest has no timestamps, so the exact set cannot be cut. The 364 mode-less `done` rows are the core, and 446 is the ceiling for `/vol-1`. Of the 446 `done` paths, 327 are still on disk (the other 119 were replaced or moved).
 
 Whether a file still has stripped tags was measured with ffprobe (any audio or subtitle stream without a `language` tag):
 
@@ -130,18 +130,18 @@ Many untouched releases ship untagged subtitles, so 39% is the background rate. 
 
 The Aug CLI run shows the same pattern: the 7 Mandalorian S01 files above read 14 of 15 audio/subtitle streams untagged, so the CLI's Aug build may have stripped tags too. That run's files were not controlled for; worth a check before deciding what to do with them.
 
-## USB3-2 and volume2
+## USB drive and vol-2
 
-- `/share/USB3-2/TV Shows`: 1,253 files, 39 stamped `limited` (from the shell fork's limited runs or the manifest import; not traced), 1,214 unstamped. Movies is empty.
+- `/media/usb-drive/TV Shows`: 1,253 files, 39 stamped `limited` (from the shell fork's limited runs or the manifest import; not traced), 1,214 unstamped. Movies is empty.
 - `/vol-2/media`: 706 files, 172 stamped linear (165 tv + 7 films) since 2026-10-28; none dynamic.
 
 ## What this changes for the goal
 
-1. **Dynamic files**: 1,935 on `/volume1` are only visible through the Aug manifests; `report` cannot count them, so a "no new dynamic" check must also read manifests or the next run must stamp them.
+1. **Dynamic files**: 1,935 on `/vol-1` are only visible through the Aug manifests; `report` cannot count them, so a "no new dynamic" check must also read manifests or the next run must stamp them.
 2. **Atmos**: 12 files flattened, all lossy-to-lossy (DDP to DDP/AC-3); originals not kept. Re-sourcing is the only repair.
 3. **Failures**: 318 files fixable by permission alone (check writability first), 4 not.
 4. **Tags**: roughly 130 damaged shell-fork files; the Aug CLI files need a control check.
-5. **Backlog**: 276 `/volume1` files no engine has looked at, plus all unstamped TV (7,005) waiting on the sweep, which is stopped.
+5. **Backlog**: 276 `/vol-1` files no engine has looked at, plus all unstamped TV (7,005) waiting on the sweep, which is stopped.
 
 ## Limits
 
