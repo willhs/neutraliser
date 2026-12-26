@@ -84,6 +84,8 @@ Entry point and navigation map for the neutraliser documentation set. Neutralise
 - [`tasks/0008-levelling-ladder-opt-in-mode/plan.md`](tasks/0008-levelling-ladder-opt-in-mode/plan.md) — Plan for the ladder
 - [`tasks/0009-lossy-71-aac-opus-route/task.md`](tasks/0009-lossy-71-aac-opus-route/task.md) — Lossy 7.1 (E-AC-3/AC-3): opt-in `--lossy71 aac|opus`, an honest `too_many_channels` message, FLAC 7.1's size cost stated
 - [`tasks/0009-lossy-71-aac-opus-route/plan.md`](tasks/0009-lossy-71-aac-opus-route/plan.md) — Plan for the lossy 7.1 route
+- [`tasks/0010-checks-and-sound-tests/task.md`](tasks/0010-checks-and-sound-tests/task.md) — Structural checks for repeated mistakes, sound-mutation tests, dead-test cleanup, and `bin/check` in `.manager.toml`
+- [`tasks/0010-checks-and-sound-tests/plan.md`](tasks/0010-checks-and-sound-tests/plan.md) — Plan for checks, sound-mutation tests, and `bin/check`
 
 ## Doc Schema
 - [`front-matter-schema.json`](front-matter-schema.json) — JSON Schema for validating doc frontmatter

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Manager job shells may not have rbenv's shims on PATH, so ruby/bundle would
+# otherwise resolve to macOS system Ruby 2.6.
+if [ -d "$HOME/.rbenv/shims" ]; then
+  export PATH="$HOME/.rbenv/shims:$PATH"
+fi
+export LANG="${LANG:-en_US.UTF-8}"
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+exec ruby "$ROOT/bin/check.rb" "$@"

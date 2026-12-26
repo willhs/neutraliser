@@ -140,36 +140,36 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
 ## Phase 4: Unified Check Command (`bin/check`) & `.manager.toml` Registration
 
 ### Tasks
-- [ ] Create executable `bin/check` that:
+- [x] Create executable `bin/check` that:
   - Prepends `$HOME/.rbenv/shims` to `PATH` (if present) and sets `LANG=en_US.UTF-8`.
   - Runs `bundle exec rubocop --format simple`, `bundle exec rspec --tag '~real_ffmpeg'`, and shards `:real_ffmpeg` spec files across up to 4 parallel workers (using Ruby stdlib only, no new gems).
   - Prints per-step timing and status, surfaces full failure output for any failing step, and exits non-zero if any step fails.
-- [ ] Register `test_affected = "bin/check"` and `requires_commands = "ruby,bundle,ffmpeg,ffprobe"` in `.manager.toml`.
-- [ ] Run `uptime && time bin/check` and save output under `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/bin-check-run.txt`; verify runtime < 2 minutes.
+- [x] Register `test_affected = "bin/check"` and `requires_commands = "ruby,bundle,ffmpeg,ffprobe"` in `.manager.toml`.
+- [x] Run `uptime && time bin/check` and save output under `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/bin-check-run.txt`; verify runtime < 2 minutes.
 
 ### Success Criteria
-- [ ] Run: `bin/check` — exits 0 in under 120 seconds with all checks green.
-- [ ] `.manager.toml` declares `test_affected = "bin/check"` and `requires_commands`.
+- [x] Run: `bin/check` — exits 0 in under 120 seconds with all checks green.
+- [x] `.manager.toml` declares `test_affected = "bin/check"` and `requires_commands`.
 
 ---
 
 ## Phase 5: Wrap (commit & finalize)
 
 ### Tasks
-- [ ] Update `docs/ops/quality.md` and write `docs/log.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md`.
-- [ ] Run `bin/check` on the final tree (before committing; no edits after checking).
-- [ ] Commit all remaining work cleanly (`git add <paths> && git commit`).
-- [ ] Verify `git status` is clean.
+- [x] Update `docs/ops/quality.md` and write `docs/log.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md`.
+- [x] Run `bin/check` on the final tree (before committing; no edits after checking).
+- [x] Commit all remaining work cleanly (`git add <paths> && git commit`).
+- [x] Verify `git status` is clean.
 
 ### Success Criteria
-- [ ] Run: `git status` — `nothing to commit, working tree clean`.
-- [ ] `bin/check` exit code 0, runtime < 2 minutes.
+- [x] Run: `git status` — `nothing to commit, working tree clean`.
+- [x] `bin/check` exit code 0, runtime < 2 minutes.
 
 ## Documentation Updates
 
-- [ ] `docs/index.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md` — index `docs/tasks/0010-checks-and-sound-tests/task.md` and `plan.md`.
-- [ ] `docs/ops/quality.md` — document `bin/check` and the structural/mutation check strategy.
-- [ ] `docs/log.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md` — log this task's landing.
+- [x] `docs/index.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md` — index `docs/tasks/0010-checks-and-sound-tests/task.md` and `plan.md`.
+- [x] `docs/ops/quality.md` — document `bin/check` and the structural/mutation check strategy.
+- [x] `docs/log.d/5c28820f-ce43-4839-8d70-8a5a072cbfd0.md` — log this task's landing.
 
 ## References
 

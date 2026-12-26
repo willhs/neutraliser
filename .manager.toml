@@ -5,3 +5,7 @@
 # in. Every job inserted at the top of log.md, so two jobs conflicted on it by
 # construction (agent-experience scan 2026-11-15, ax-006). See docs/log.d/README.md.
 docs_fragments = true
+
+# Every lint, hygiene check, unit spec and :real_ffmpeg spec (parallelised), under two minutes.
+test_affected = "bin/check"
+requires_commands = "ruby,bundle,ffmpeg,ffprobe"

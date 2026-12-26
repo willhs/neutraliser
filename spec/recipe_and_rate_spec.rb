@@ -258,7 +258,7 @@ RSpec.describe 'Recipe versions, left-alone records and the remote-free rate', :
       expect(result.copies.size).to eq(4)
       expect(result.copies.values.map { |pick| File.basename(pick.root) }.tally).to eq('tv' => 2, 'movies' => 2)
       expect(result.rate.to_h).to include(judged: 4, measured: 4)
-      expect(result.rate.rate).to eq(result.rate.passes.to_f / 4)
+      expect(result.rate.rate).to eq(0.75)
       expect(result.summary).to include(found: 4)
       expect(Dir.children(work)).to be_empty
     end

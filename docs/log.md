@@ -1,3 +1,7 @@
+## [2026-12-27] update | Unified check runner, structural mistake checks, and sound-mutation tests
+
+Added `bin/check` (parallelising `:real_ffmpeg` specs alongside RuboCop and fast unit/hygiene specs to finish in under two minutes) and registered `test_affected = "bin/check"` in `.manager.toml`. Added structural checks (`spec/repo_hygiene_spec.rb`, extended `spec/docs_lint_spec.rb` and `spec/no_private_details_spec.rb`, and all-decoder `-drc_scale 0` verification) covering 8 recurring mistake classes from git history, scrubbed residual NAS/USB paths in two research notes, deleted unbreakable boilerplate specs (`spec/neutraliser_spec.rb`, `spec/performance_spec.rb`) and tightened weak assertions, and added 13 behavioural specs (including `spec/level_check_spec.rb`) killing 13 previously-surviving sound-affecting mutations.
+
 ## [2026-12-23] update | First run: `bin/setup`, and messages that say what to do
 
 Timed clone to first result before and after (research 0013). Plain `bundle install` failed on a
