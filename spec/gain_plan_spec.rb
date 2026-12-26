@@ -56,4 +56,16 @@ RSpec.describe Neutraliser::GainPlan do
       expect(plan_for(input_i: -14.0, input_tp: -6.0).worthwhile?(1.0)).to be(true)
     end
   end
+
+  describe 'limiter engagement boundary' do
+    it 'stays strict linear right at the true-peak ceiling and engages alimiter on a 0.5 dB overshoot' do
+      at_ceiling = plan_for(input_i: -22.0, input_tp: -3.5, limit_db: 3.0)
+      overshot = plan_for(input_i: -22.5, input_tp: -3.5, limit_db: 3.0)
+
+      expect(at_ceiling.limited).to be(false)
+      expect(at_ceiling.filter).not_to include('alimiter=')
+      expect(overshot.limited).to be(true)
+      expect(overshot.filter).to include('alimiter=')
+    end
+  end
 end

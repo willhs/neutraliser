@@ -1195,6 +1195,23 @@ RSpec.describe Neutraliser::Processor do
           expect(Neutraliser::FFmpegWrapper).not_to have_received(:read_ebur128)
           expect(decision[:landed]).to be_nil
         end
+
+        it 'forwards limit_db and recipe from normalize_file_with_paths into FFmpegWrapper.apply_normalization' do
+          processor = described_class.new(replace: false, limit_db: 4.0)
+          working = ProbeFixture.source('/tmp/film.mkv')
+          seen = nil
+          allow(processor).to receive(:render_normalization) { |_orig, _w, **_kw, &blk| blk.call('/tmp/out.mkv') }
+          allow(Neutraliser::FFmpegWrapper).to receive(:apply_normalization) do |_w, _out, _m, _aim, **kwargs|
+            seen = kwargs
+            { mode: Neutraliser::Mode::LIMITED }
+          end
+          meas = Neutraliser::Measurement.new(input_i: -26.0, input_tp: -4.0, input_lra: 7.0,
+                                              input_thresh: -36.0, target_offset: 0.0)
+
+          processor.send(:normalize_file_with_paths, '/tmp/film.mkv', working, meas)
+
+          expect(seen).to include(limit_db: 4.0, recipe: Neutraliser::Recipe::CURRENT)
+        end
       end
     end
   end

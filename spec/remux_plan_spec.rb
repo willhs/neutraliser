@@ -114,6 +114,13 @@ RSpec.describe Neutraliser::RemuxPlan do
     end
   end
 
+  it 'subtracts encoder delay in AVI so audio stays in sync' do
+    avi = plan([ProbeFixture.audio(codec: 'ac3')], path: 'a.avi', output: 'out.avi', container: '.avi')
+    fc = avi.argv[avi.argv.index('-filter_complex') + 1]
+
+    expect(fc).to include(',atrim=start_sample=256,asetpts=PTS-256/SR/TB[norm]')
+  end
+
   it 'refuses a file with no audio: there is nothing to normalise' do
     expect { plan([]) }.to raise_error(ArgumentError, /no audio/)
   end

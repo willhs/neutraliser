@@ -171,5 +171,15 @@ RSpec.describe Neutraliser::Compression do
 
       expect(Neutraliser::FFmpegWrapper).to have_received(:measure_loudness).with('film.mkv', hash_including(audio_index: 1)).at_least(:once)
     end
+
+    it 'forwards side-channel layout when measuring unnamed 7-channel tracks' do
+      stub_measurements(lra_by_rung)
+      seven_ch = { index: 0, channels: 7, channel_layout: 'unknown' }
+
+      described_class.plan('film.mkv', seven_ch, measurement, profile, lra_target: 14.0, tolerance: 1.0)
+
+      expect(Neutraliser::FFmpegWrapper).to have_received(:measure_loudness)
+        .with('film.mkv', hash_including(channels: 7, layout: '6.1')).at_least(:once)
+    end
   end
 end

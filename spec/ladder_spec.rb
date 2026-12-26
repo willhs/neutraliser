@@ -170,6 +170,30 @@ RSpec.describe Neutraliser::Ladder do
       expect(result.left).to have_attributes(profile: 'dialogue-27', recipe: 3, target_i: -20.4)
       expect(Neutraliser::FinalLevels.computed(stamp: nil, left: result.left)).to have_attributes(target: -20.4)
     end
+
+    it 'recomputes the compression gain plan for a dialogue aim instead of keeping the programme gain' do
+      after_comp = measurement(input_i: -25.0, input_tp: -12.0, lra: 10.0)
+      prog_plan = Neutraliser::Compression::Plan.new(
+        rung: Neutraliser::Compression::LADDER.first, centre_boost_db: 0.0,
+        before: measurement(input_i: -24.0, lra: 18.0), after: after_comp,
+        lra_target: 12.0, reached: true, chain: 'acompressor=ratio=2.5',
+        gain_plan: Neutraliser::GainPlan.for(after_comp, Neutraliser::Profiles::LIVING_ROOM)
+      )
+      dialogue_aim = dialogue_profile.merge(lufs: -21.0, dialogue_i: -31.0)
+      applied_plan = nil
+      allow(processor).to receive(:render_normalization) do |_orig, _working, **_kw, &blk|
+        blk.call('/tmp/out.mkv')
+        { mode: Neutraliser::Mode::LINEAR }
+      end
+      allow(Neutraliser::FFmpegWrapper).to receive(:apply_normalization) do |_src, _out, _meas, _aim, compression:, **|
+        applied_plan = compression
+        { mode: Neutraliser::Mode::LINEAR }
+      end
+
+      processor.send(:process_file_compressed, '/m/film.mkv', film, measurement(input_i: -24.0), prog_plan, dialogue_aim)
+
+      expect(applied_plan.gain_plan.applied).to be_within(0.01).of(4.0)
+    end
   end
 
   describe 'what the stamp records' do

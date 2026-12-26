@@ -2,10 +2,10 @@ require 'spec_helper'
 
 RSpec.describe Neutraliser::Profiles do
   describe '.get_profile' do
-    it 'returns built-in profile by name' do
-      profile = described_class.get_profile('livingroom')
-
-      expect(profile).to include(name: 'livingroom', lufs: -20.0, tp: -1.5, lra: 12.0)
+    it 'returns built-in profiles with their EBU R128 targets' do
+      expect(described_class.get_profile('reference')).to include(name: 'reference', lufs: -23.0, tp: -1.5, lra: 50.0)
+      expect(described_class.get_profile('livingroom')).to include(name: 'livingroom', lufs: -20.0, tp: -1.5, lra: 12.0)
+      expect(described_class.get_profile('night')).to include(name: 'night', lufs: -16.0, tp: -1.5, lra: 10.0)
     end
 
     it 'returns exact custom profile for numeric target' do

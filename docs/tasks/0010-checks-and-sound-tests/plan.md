@@ -117,7 +117,7 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
 ## Phase 3: Deliberate Sound-Affecting Mutations & Behavioural Tests
 
 ### Tasks
-- [ ] Verify each deliberate small mutation survives existing specs (record in `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/mutations.txt`), then add behavioural tests that kill each mutation and revert the mutation:
+- [x] Verify each deliberate small mutation survives existing specs (record in `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/mutations.txt`), then add behavioural tests that kill each mutation and revert the mutation:
   1. `ffmpeg_wrapper.rb` `build_loudnorm_filter`: `measured_TP` and `offset` on stereo/5.1 two-pass dynamic.
   2. `ffmpeg_wrapper.rb` `predict_mode`: peak-cap forces dynamic mode on narrow-LRA 7.1 track under `--allow-dynamic`.
   3. `ffmpeg_wrapper.rb` `apply_normalization_single_pass`: `--fast` pins `aformat=sample_rates=<source_rate>`.
@@ -132,8 +132,8 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
   12. `compression.rb` `plan`: forwards `**Measurement.side_channels(track)` so 7.1/unnamed-7ch tracks aren't metered as 6ch during ladder search.
 
 ### Success Criteria
-- [ ] Every mutation in `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/mutations.txt` shows `SURVIVED before -> KILLED after`.
-- [ ] Run: `bundle exec rspec --tag '~real_ffmpeg'` — 0 failures.
+- [x] Every mutation in `/Users/will/workspaces/neutraliser-checks-that-catch-the-5c2882/evidence/mutations.txt` shows `SURVIVED before -> KILLED after`.
+- [x] Run: `bundle exec rspec --tag '~real_ffmpeg'` — 0 failures.
 
 ---
 

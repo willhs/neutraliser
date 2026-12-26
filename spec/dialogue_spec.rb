@@ -102,6 +102,15 @@ RSpec.describe 'Dialogue figures' do
         .with('f.mkv', audio_index: 1, pre_filter: 'pan=mono|c0=c2')
     end
 
+    it 'applies pre_filter ahead of the centre-channel pan so multi-channel compression runs before downmix' do
+      allow(Neutraliser::FFmpegWrapper).to receive(:measure_loudness).and_return(measurement)
+
+      described_class.estimate('f.mkv', surround, pre_filter: 'acompressor=ratio=3')
+
+      expect(Neutraliser::FFmpegWrapper).to have_received(:measure_loudness)
+        .with('f.mkv', audio_index: 1, pre_filter: 'acompressor=ratio=3,pan=mono|c0=c2')
+    end
+
     it 'reads a surround track whose layout has no name' do
       allow(Neutraliser::FFmpegWrapper).to receive(:measure_loudness).and_return(measurement)
 

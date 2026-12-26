@@ -937,6 +937,75 @@ RSpec.describe 'Neutraliser::FFmpegWrapper timeouts' do
     end
   end
 
+  describe 'sound-affecting filter and track invariants' do
+    it 'passes measured_TP into the two-pass loudnorm filter' do
+      measured = Neutraliser::Measurement.new(input_i: -24.0, input_tp: -3.2, input_lra: 8.0,
+                                              input_thresh: -34.0, target_offset: 0.4)
+      filter = Neutraliser::FFmpegWrapper.send(:build_loudnorm_filter, measured, -20.0, -1.5, 12.0)
+
+      expect(filter).to include(':measured_TP=-3.2:')
+    end
+
+    it 'predicts dynamic mode when true-peak headroom is exceeded even if LRA fits' do
+      narrow_peaky = Neutraliser::Measurement.new(input_i: -28.0, input_tp: -2.0, input_lra: 7.0,
+                                                  input_thresh: -38.0, target_offset: 0.0)
+      profile = Neutraliser::Profiles::LIVING_ROOM
+
+      expect(Neutraliser::FFmpegWrapper.send(:predict_mode, narrow_peaky, profile)).to eq(Neutraliser::Mode::DYNAMIC)
+    end
+
+    it 'pins the source sample rate in single-pass (--fast) mode so loudnorm does not emit 192 kHz' do
+      argv = nil
+      allow(Neutraliser::FFmpegWrapper).to receive(:execute_with_progress) do |cmd|
+        argv = cmd
+        'Normalization Type: Dynamic'
+      end
+      allow(Neutraliser::FFmpegWrapper).to receive(:source_dialnorm).and_return(nil)
+
+      source = ProbeFixture.source('/tmp/film.mkv', audio: [ProbeFixture.audio(codec: 'aac', channels: 2, sample_rate: 48_000)])
+      profile = Neutraliser::Profiles::NIGHT_MODE
+
+      Neutraliser::FFmpegWrapper.apply_normalization_single_pass(source, '/tmp/out.mkv', profile)
+
+      fc = argv[argv.index('-filter_complex') + 1]
+      expect(fc).to include('aformat=sample_rates=48000')
+    end
+
+    it 'maps the requested audio_index in read_ebur128 instead of hardcoding stream 0' do
+      seen_cmd = nil
+      ok = instance_double(Process::Status, success?: true)
+      ebur = "Summary:\n  Integrated loudness:\n    I:         -20.0 LUFS\n    Threshold: -30.0 LUFS\n  Loudness range:\n    LRA:         7.0 LU\n  True peak:\n    Peak:       -2.0 dBFS\n"
+      allow(Neutraliser::FFmpegWrapper).to receive(:execute_with_timeout) do |cmd, _timeout, _op|
+        seen_cmd = cmd
+        ['', ebur, ok]
+      end
+
+      Neutraliser::FFmpegWrapper.read_ebur128('/tmp/film.mkv', audio_index: 2, layout: '6.1')
+
+      expect(seen_cmd).to include('-map', '0:a:2')
+      expect(seen_cmd[seen_cmd.index('-af') + 1]).to start_with('aformat=channel_layouts=6.1,')
+    end
+
+    it 'passes side-channel layout in quick_loudness_sample for unnamed 7-channel tracks' do
+      seen_cmd = nil
+      ok = instance_double(Process::Status, success?: true)
+      stderr = '{"input_i":"-20.0","input_tp":"-2.0","input_lra":"7.0","input_thresh":"-30.0","target_offset":"0.0"}' \
+               "\nSummary:\n  Integrated loudness:\n    I:         -20.0 LUFS\n    Threshold: -30.0 LUFS\n  " \
+               "Loudness range:\n    LRA:         7.0 LU\n  True peak:\n    Peak:       -2.0 dBFS\n"
+      allow(Neutraliser::FFmpegWrapper).to receive(:execute_with_timeout) do |cmd, _timeout, _op|
+        seen_cmd = cmd
+        ['', stderr, ok]
+      end
+
+      source = ProbeFixture.source('/tmp/film.mkv', duration: 600.0,
+                                                    audio: [ProbeFixture.audio(codec: 'aac', channels: 7, layout: 'unknown')])
+      Neutraliser::FFmpegWrapper.quick_loudness_sample(source)
+
+      fc = seen_cmd[seen_cmd.index('-filter_complex') + 1]
+      expect(fc).to include('aformat=channel_layouts=6.1,asplit')
+    end
+  end
+
   describe '.env_timeout' do
     after { ENV.delete('NEUTRALISER_ANALYSIS_TIMEOUT') }
 
