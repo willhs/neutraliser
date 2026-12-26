@@ -891,9 +891,18 @@ RSpec.describe 'Neutraliser::FFmpegWrapper timeouts' do
   # decoding the whole audio stream. Files too big to measure in 5 minutes
   # failed before ever reaching the half hour allowed to process them — 339
   # such failures in one real 4,500-episode run over SMB.
-  it 'gives analysis at least as long as normalization' do
-    expect(Neutraliser::FFmpegWrapper::ANALYSIS_TIMEOUT)
-      .to be >= Neutraliser::FFmpegWrapper::NORMALIZATION_TIMEOUT
+  it 'gives measure_loudness at least as long a timeout as normalization' do
+    seen_timeout = nil
+    ok = instance_double(Process::Status, success?: true)
+    loudnorm_err = '{"input_i":"-20.0","input_tp":"-2.0","input_lra":"7.0","input_thresh":"-30.0","target_offset":"0.0"}'
+    allow(Neutraliser::FFmpegWrapper).to receive(:execute_with_timeout) do |_cmd, timeout, _op|
+      seen_timeout = timeout
+      ['', loudnorm_err, ok]
+    end
+
+    Neutraliser::FFmpegWrapper.measure_loudness('/tmp/film.mkv', channels: 2)
+
+    expect(seen_timeout).to be >= Neutraliser::FFmpegWrapper::NORMALIZATION_TIMEOUT
   end
 
   describe '.env_timeout' do

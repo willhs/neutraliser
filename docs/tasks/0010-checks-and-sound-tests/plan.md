@@ -72,8 +72,8 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
 ## Phase 1: Subtract — Delete Dead Tests & Tighten Weak Assertions
 
 ### Tasks
-- [ ] Delete `spec/neutraliser_spec.rb` (generator boilerplate `VERSION not nil`) and `spec/performance_spec.rb` (unbreakable `total_size_mb >= 0` + private method duplicate).
-- [ ] Tighten weak/constant-pin assertions in:
+- [x] Delete `spec/neutraliser_spec.rb` (generator boilerplate `VERSION not nil`) and `spec/performance_spec.rb` (unbreakable `total_size_mb >= 0` + private method duplicate).
+- [x] Tighten weak/constant-pin assertions in:
   - `spec/ffmpeg_wrapper_spec.rb` (replace constant-vs-constant timeout pin with behavioural assertion that `measure_loudness` passes `ANALYSIS_TIMEOUT`).
   - `spec/codec_choice_spec.rb` (remove pure `AC3_BITRATES` constant pin; keep behavioural assertions).
   - `spec/compression_spec.rb` (remove `gentle`/`strong` constant pin; keep monotonic ladder relation and behavioural `Compression.plan` tests).
@@ -85,8 +85,8 @@ tests that can't fail, and run everything in under two minutes via `bin/check` r
   - `spec/processor_spec.rb` & `spec/lra_target_spec.rb` & `spec/recipe_and_rate_spec.rb` (tighten `not_to raise_error` / `be_between(0.0, 1.0)` assertions to concrete observable outputs).
 
 ### Success Criteria
-- [ ] Run: `bundle exec rspec --tag '~real_ffmpeg'` — 0 failures.
-- [ ] Run: `bundle exec rspec spec/unnamed_seven_channel_spec.rb spec/recipe_and_rate_spec.rb` — 0 failures.
+- [x] Run: `bundle exec rspec --tag '~real_ffmpeg'` — 0 failures.
+- [x] Run: `bundle exec rspec spec/unnamed_seven_channel_spec.rb spec/recipe_and_rate_spec.rb` — 0 failures.
 
 ---
 

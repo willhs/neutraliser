@@ -103,14 +103,14 @@ RSpec.describe Neutraliser::CacheManager do
 
   describe '#cache_stats' do
     it 'returns aggregate stats for cache files in a directory' do
-      File.write(File.join(temp_dir, 'a.loudnorm_livingroom.json'), '{}')
-      File.write(File.join(temp_dir, 'b.loudnorm_night.json'), '{}')
+      File.write(File.join(temp_dir, 'a.loudnorm_livingroom.json'), 'x' * 52_429)
+      File.write(File.join(temp_dir, 'b.loudnorm_night.json'), 'x' * 52_429)
 
       stats = described_class.new(enabled: true).cache_stats(temp_dir)
 
       expect(stats[:enabled]).to be(true)
       expect(stats[:count]).to eq(2)
-      expect(stats[:total_size_mb]).to be >= 0
+      expect(stats[:total_size_mb]).to eq(0.1)
     end
 
     it 'returns disabled stats when cache is disabled' do

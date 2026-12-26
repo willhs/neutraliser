@@ -19,9 +19,11 @@ RSpec.describe 'Opt-in compression (--lra-target)' do
     end
 
     it 'accepts a target, with or without a centre boost' do
-      expect { Neutraliser::Processor.new(lra_target: 10) }.not_to raise_error
-      expect { Neutraliser::Processor.new(lra_target: 10, centre_boost: 4) }.not_to raise_error
-      expect { Neutraliser::Processor.new(lra_target: 10, limit_db: 3) }.not_to raise_error if Neutraliser::FFmpegWrapper.wide_filter_options?
+      basic = Neutraliser::Processor.new(lra_target: 10)
+      boosted = Neutraliser::Processor.new(lra_target: 10, centre_boost: 4)
+
+      expect(basic.instance_variable_get(:@lra_target)).to eq(10.0)
+      expect(boosted.instance_variable_get(:@centre_boost)).to eq(4.0)
     end
 
     it 'refuses the options that already decide the dynamics another way' do

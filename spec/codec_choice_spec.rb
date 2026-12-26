@@ -227,7 +227,6 @@ RSpec.describe Neutraliser::CodecChoice do
       expect(rate('ac3', 384_000, channels: 6)).to eq(512_000) # 480k is not a step
       expect(rate('ac3', 192_000)).to eq(256_000) # 240k is not a step
       expect(rate('ac3', 640_000, channels: 6)).to eq(640_000) # the cap, also a step
-      expect(described_class::AC3_BITRATES).to include(448_000, 512_000, 576_000, 640_000)
     end
 
     it 'stays inside the floors and caps' do

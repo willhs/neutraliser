@@ -565,8 +565,13 @@ RSpec.describe Neutraliser::Processor do
     end
 
     it 'allows --fast with allow_dynamic or the night profile' do
-      expect { described_class.new(fast: true, allow_dynamic: true) }.not_to raise_error
-      expect { described_class.new(fast: true, profile: 'night') }.not_to raise_error
+      dyn = described_class.new(fast: true, allow_dynamic: true)
+      night = described_class.new(fast: true, profile: 'night')
+
+      expect(dyn.instance_variable_get(:@fast)).to be(true)
+      expect(dyn.instance_variable_get(:@allow_dynamic)).to be(true)
+      expect(night.instance_variable_get(:@fast)).to be(true)
+      expect(night.instance_variable_get(:@allow_dynamic)).to be(true)
     end
   end
 

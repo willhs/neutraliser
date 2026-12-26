@@ -34,8 +34,12 @@ RSpec.describe Neutraliser::DiskGuard do
     end
   end
 
-  it 'reads real free space from df' do
-    expect(described_class.new.free_bytes(Dir.tmpdir)).to be_a(Integer).and be_positive
+  it 'converts df -Pk available KiB into bytes' do
+    df_out = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk1 1000 400 600 40% /tmp\n"
+    ok = instance_double(Process::Status, success?: true)
+    allow(Open3).to receive(:capture2).with('df', '-Pk', '/tmp').and_return([df_out, ok])
+
+    expect(described_class.new.free_bytes('/tmp')).to eq(600 * 1024)
   end
 
   it 'lets the run carry on when free space cannot be read' do

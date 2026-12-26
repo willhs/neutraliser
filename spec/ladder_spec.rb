@@ -157,6 +157,7 @@ RSpec.describe Neutraliser::Ladder do
 
       expect(result).to have_attributes(status: :done, reason: :normalized)
       expect(seen).to include(name: 'dialogue-27', lufs: -20.0, dialogue_i: -31.0)
+      expect(processor.instance_variable_get(:@recipe)).to eq(Neutraliser::Recipe::LADDER)
     end
 
     it 'leaves a file whose dialogue is already on target, and records the target it was judged on' do

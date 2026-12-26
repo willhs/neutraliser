@@ -79,11 +79,11 @@ RSpec.describe 'Error Handling and Edge Cases' do
   end
 
   describe Neutraliser::Measurement do
-    it 'handles missing LUFS fields without crashing' do
+    it 'treats missing LUFS fields as not needing normalization' do
       profile = { lufs: -20.0 }
       measurement = described_class.from_loudnorm_json({})
 
-      expect { measurement.needs_normalization?(profile) }.not_to raise_error
+      expect(measurement.needs_normalization?(profile)).to be(false)
     end
   end
 end

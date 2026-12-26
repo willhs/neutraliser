@@ -14,14 +14,6 @@ RSpec.describe Neutraliser::Compression do
 
       expect(pairs).to all(satisfy { |a, b| b.threshold_offset_db < a.threshold_offset_db && b.ratio > a.ratio })
     end
-
-    it 'starts and ends at the settings the first A/B clips used' do
-      gentle = described_class::LADDER.first
-      strong = described_class::LADDER.find { |rung| rung.name == 'strong' }
-
-      expect(gentle).to have_attributes(ratio: 2.5, attack_ms: 20, release_ms: 300, threshold_offset_db: -6)
-      expect(strong).to have_attributes(ratio: 4.0, attack_ms: 10, release_ms: 250, threshold_offset_db: -12)
-    end
   end
 
   describe Neutraliser::Compression::Rung do

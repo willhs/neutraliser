@@ -33,7 +33,8 @@ RSpec.describe 'A 7-channel track with an unnamed layout' do
       track = Neutraliser::Source.new(path).primary_track
       expect(track[:channels]).to eq(7)
       measured = Neutraliser::FFmpegWrapper.measure_loudness(path, audio_index: track[:index], **Neutraliser::Measurement.side_channels(track))
-      expect(measured.input_i).to be_between(-60, 0)
+      independent = Neutraliser::FFmpegWrapper.read_ebur128(path, audio_index: track[:index], layout: '6.1')
+      expect(measured.input_i).to be_within(1.0).of(independent[:integrated])
     end
   end
 end
